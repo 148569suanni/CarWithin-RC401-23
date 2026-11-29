@@ -4,7 +4,7 @@ import Foundation
 /// Shared card content and scale for the phone and instrument video.
 public struct ANTBMSCardConfiguration: Equatable, Sendable {
     public enum Field: String, CaseIterable, Sendable {
-        case charge, voltage, temperature, current, power, cellDelta, capacitySummary
+        case charge, voltage, temperature, current, power, cellDelta, capacitySummary, capacity, remaining
 
         public var title: String {
             switch self {
@@ -15,10 +15,16 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             case .power: "功率"
             case .cellDelta: "单体压差"
             case .capacitySummary: "剩余 / 总容量"
+            case .capacity: "总容量"
+            case .remaining: "剩余容量"
             }
         }
 
         public func text(_ reading: ANTBMSReading) -> String {
+            if self == .capacity || self == .remaining {
+                guard reading.available.contains(rawValue) else { return "--Ah" }
+                return String(format: "%.2fAh", self == .capacity ? reading.capacityAh : reading.remainingAh)
+            }
             if [.charge, .voltage, .current, .power].contains(self), !reading.available.contains(rawValue) {
                 return self == .charge ? "--%" : self == .voltage ? "--V" : self == .current ? "--A" : "--W"
             }
@@ -28,6 +34,7 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             case .temperature: return reading.maximumTemperature.map { String(format: "%.0f°C", $0) } ?? "--°C"
             case .current: return String(format: "%+.1fA", reading.current)
             case .power: return "\(reading.power)W"
+            case .capacity, .remaining: return "--Ah" // Handled above with explicit availability.
             case .cellDelta: return "压差 " + (reading.cellDelta.map { String(format: "%.0fmV", $0 * 1000) } ?? "--mV")
             case .capacitySummary:
                 // ANT BMS already parses capacityAh (total) and remainingAh
@@ -84,7 +91,7 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             switch self {
             case .riding: [.charge, .voltage, .power]
             case .monitoring: [.charge, .voltage, .temperature, .cellDelta]
-            case .charging: [.charge, .current, .power, .temperature]
+            case .charging: [.charge, .current, .power, .temperature, .capacity, .remaining]
             }
         }
     }
@@ -119,6 +126,7 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
         fields = scene.fields; mode = .custom; style = .prominent
     }
     public var mode: Mode
+    public static let legacyFields: [Field] = [.charge, .voltage, .temperature, .current, .power, .cellDelta]
     public static let compactFields: [Field] = [.charge, .voltage, .cellDelta]
     private static let defaultFields: [Field] = [.charge, .voltage, .temperature, .current, .power, .cellDelta]
     public private(set) var fields: [Field]
