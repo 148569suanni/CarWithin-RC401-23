@@ -137,10 +137,12 @@ final class CfmotoOutput {
                 let retryDelays = [1.5, 3.0, 5.0]
                 var disconnectedSince: TimeInterval?
                 let maxReconnectDuration: TimeInterval = 180
+                let identityProvider: () throws -> TailingIdentity =
+                    profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
                 while active {
                     let conn = PxcConnection(localIP: localAddress, targetIP: targetAddress,
                                              phone: phone, dashboard: profile.label,
-                                             identityProvider: { try TailingIdentity.load(keySize: self.profile.pxcVariant == .ns150la ? 1024 : 2048) },
+                                             identityProvider: identityProvider,
                                              discoversEasyConn: profile.discoversEasyConn,
                                              variant: profile.pxcVariant, log: onLog)
                     guard installConnection(conn) else { break }

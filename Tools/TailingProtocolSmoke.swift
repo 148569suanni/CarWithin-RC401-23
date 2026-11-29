@@ -36,7 +36,7 @@ struct TailingTests {
         let address = "127.0.0.1"
         let probe = try TailingSocket.listening(localIP: address, port: 10930)
         defer { probe.close() }
-        let identity = try TailingIdentity.generate(keySize: 1024)
+        let identity = try NS150LAIdentity.generate()
         let phone = TailingPhoneInfo(package: "test", versionCode: 1, model: "test", systemVersion: "test",
                                      width: 448, height: 384, rotation: 0)
         let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150LA",

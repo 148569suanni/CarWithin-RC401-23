@@ -28,7 +28,7 @@ func cfmotoNegotiationSmoke() throws {
     precondition(honda.replyPayload == Data([3, 0, 0, 0, 0xc0, 1, 0x80, 1]))
     let standard = try PxcConnection.captureConfiguration(hondaBody)
     precondition(standard.replyPayload == Data([2, 0, 0, 0, 0xc0, 1, 0x80, 1, 1]))
-    let hondaIdentity = try TailingIdentity.generate(keySize: 1024)
+    let hondaIdentity = try NS150LAIdentity.generate()
     let hondaProof = try hondaIdentity.sign("ns150la-fixture")
     precondition(hondaProof.count == 128)
     try hondaIdentity.verify(hondaProof, huid: "ns150la-fixture")
