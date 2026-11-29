@@ -213,7 +213,7 @@ final class ANTBMSController: NSObject {
         bmsSessionStatus.text = bmsStatisticsText(bmsSession)
         refreshLiveBMSRecord()
         bmsStatus.text = bmsEnabledSwitch.isOn ? bmsClient.status : "BMS 显示已关闭"
-        bmsLiveSummary.update(reading)
+        bmsLiveSummary.update(reading, visibleFields: bmsClient.selectedFamily == .xiaoha ? [.charge] : nil)
         if let reading {
             let card = ANTBMSCardConfiguration.Field.allCases.map { $0.title + " " + $0.text(reading) }.joined(separator: " · ")
             let temperature = reading.maximumTemperature.map { String(format: "%.0f°C", $0) } ?? "--"
@@ -255,7 +255,9 @@ final class ANTBMSController: NSObject {
                     self.bmsClient.selectedName
                 }) { [unowned self] in self.bmsDevicesPage() }
             ]),
-            SettingsSection("实时电池", footer: "只显示最近 5 秒内的有效数据，断开后自动清空旧值。总容量为设备报告的额定或配置容量，不代表实测健康容量；陆行剩余容量按 SOC × 额定容量计算。未提供的容量显示 --。", [.view(self.bmsLiveSummary)]),
+            SettingsSection("实时电池", footer: self.bmsClient.selectedFamily == .xiaoha
+                ? "小哈仅从 HBB 名称广播读取电量，不建立 GATT 连接。后台更新受 iOS 广播限制，超过 5 秒没有有效广播会清空旧值。"
+                : "只显示最近 5 秒内的有效数据，断开后自动清空旧值。总容量为设备报告的额定或配置容量，不代表实测健康容量；陆行剩余容量按 SOC × 额定容量计算。未提供的容量显示 --。", [.view(self.bmsLiveSummary)]),
             SettingsSection("显示与记录", [
                 .page(CWL("板型与支持范围"), icon: ("cpu", .systemBlue), detail: { [unowned self] in
                     self.bmsClient.selectedFamily.title
@@ -475,7 +477,11 @@ final class ANTBMSController: NSObject {
             ]))
             let fields = ANTBMSCardConfiguration.Field.allCases.compactMap { field -> SettingsRow? in
                 guard let control = self.bmsFieldSwitches[field] else { return nil }
-                return .control(field.title, control)
+                var row = SettingsRow.control(field.title, control)
+                if self.bmsClient.selectedFamily == .xiaoha {
+                    row.subtitle = { field == .charge ? "名称广播提供电量" : "小哈广播未提供此项，卡片中显示 --" }
+                }
+                return row
             }
             sections.append(SettingsSection("显示内容", footer: "至少保留一项。单体压差以 mV 显示，容量以 Ah 显示；未知读数显示 --，有效零值正常显示。BMS 告警会保留提示。", fields))
             return sections
