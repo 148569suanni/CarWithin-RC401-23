@@ -207,7 +207,7 @@ final class CfmotoOutput {
                         }
                     } catch {
                         if active {
-                            if profile.discoversEasyConn {
+                            if profile.discoversEasyConn && profile.pxcVariant != .ns150la {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
                             }

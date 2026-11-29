@@ -37,6 +37,7 @@ final class PxcConnection: @unchecked Sendable {
         static let serialResult: UInt32 = 0x201c0
         static let queryStatus: UInt32 = 0x10430
         static let queryTime: UInt32 = 0x10450
+        static let updateNotice: UInt32 = 0x104a0
         static let queryWeather: UInt32 = 0x10630
         static let heartbeat: UInt32 = 0x70000000
         static let probe: UInt32 = 0x70000010
@@ -70,7 +71,7 @@ final class PxcConnection: @unchecked Sendable {
     private var video: TailingSocket?
     private var configured = false
     private var mediaStarted = false
-    private var frameRequested = false
+    private var pendingFrameRequests = 0
     private var negotiated = MediaSize(width: 800, height: 384, fps: 30)
     private var framesSent = 0
 
@@ -218,9 +219,10 @@ final class PxcConnection: @unchecked Sendable {
                 log("\(dashboard) ★ 仪表回连 TCP\(port)（来自 \(targetIP)）")
                 if port == Port.video {
                     condition.lock()
-                    if video == nil && !closed { video = socket; condition.broadcast() }
-                    else { socket.close() }
+                    let installed = video == nil && !closed
+                    if installed { video = socket; condition.broadcast() }
                     condition.unlock()
+                    if !installed { socket.close(); continue }
                 }
                 DispatchQueue.global(qos: .userInitiated).async { [self] in serve(socket, port: port) }
             }
@@ -251,7 +253,8 @@ final class PxcConnection: @unchecked Sendable {
                 }
             }
         } catch {
-            if let tailing = error as? TailingError, case .closed = tailing { return }
+            if let tailing = error as? TailingError, case .closed = tailing,
+               variant != .ns150la || port != Port.video || isClosed { return }
             if !isClosed { log("\(dashboard) TCP\(port) 链路中断：\(error.localizedDescription)") }
             fail(error)
         }
@@ -263,6 +266,7 @@ final class PxcConnection: @unchecked Sendable {
         switch request.command {
         case Command.channelControl:
             try reply(socket, request.command, payload: Data())
+            if variant == .ns150la { log("\(dashboard) 主控制通道握手 0x00010000 → 0x00010001") }
         case Command.channelData:
             try reply(socket, request.command, payload: Data())
         case Command.clientInfo:
@@ -278,6 +282,10 @@ final class PxcConnection: @unchecked Sendable {
              Command.queryStatus where variant == .ns150la,
              Command.queryWeather where variant == .ns150la:
             try reply(socket, request.command, payload: Data())
+        case Command.updateNotice where variant == .ns150la:
+            // Match the instrument's empty acknowledgement without opening an update session.
+            try reply(socket, request.command, payload: Data())
+            log("\(dashboard) 收到 0x000104a0，已回复空确认 0x000104a1")
         case Command.queryTime where variant == .ns150la:
             try reply(socket, request.command, payload: Self.timePayload())
         default:
@@ -400,7 +408,8 @@ final class PxcConnection: @unchecked Sendable {
             log("\(dashboard) 仪表要求开流，已回 113（等待仪表逐帧拉画面）")
         case Command.dataNext:
             condition.lock()
-            frameRequested = true
+            // NS150LA expects a length reply for every pull, including empty frames.
+            pendingFrameRequests = variant == .ns150la ? pendingFrameRequests + 1 : 1
             condition.broadcast()
             condition.unlock()
         default:
@@ -415,11 +424,11 @@ final class PxcConnection: @unchecked Sendable {
         condition.lock()
         defer { condition.unlock() }
         let deadline = Date().addingTimeInterval(10)
-        while !closed && failure == nil && !frameRequested {
+        while !closed && failure == nil && pendingFrameRequests == 0 {
             if !condition.wait(until: deadline) { throw TailingError.timeout("等待仪表逐帧拉取画面") }
         }
         try checkLocked()
-        frameRequested = false
+        pendingFrameRequests -= 1
     }
 
     func sendH264(_ accessUnit: Data) throws {
