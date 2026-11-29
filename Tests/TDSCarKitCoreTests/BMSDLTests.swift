@@ -45,6 +45,23 @@ final class BMSDLTests: XCTestCase {
         let seq = serial ?? UInt16(BMSBytes(peer.request).le16(5))
         return try BMSDLSession.crypt(BMSDLSession.frame(function: function, content: content ?? payload(), serial: seq, response: true), shared: peer.shared, encrypt: true)
     }
+    func testCategoriesPartitionFamiliesWithStableOrderAndPreserveSavedIDs() throws {
+        XCTAssertEqual(BMSFamily.Category.allCases, [.protectionBoard, .meter])
+        XCTAssertEqual(BMSFamily.Category.protectionBoard.families, [.ant, .jikong, .yanyang, .jbd])
+        XCTAssertEqual(BMSFamily.Category.meter.families, [.lanbao, .luxing, .dl])
+        let grouped = BMSFamily.Category.allCases.flatMap { $0.families }
+        XCTAssertEqual(grouped.count, Set(grouped).count)
+        XCTAssertEqual(Set(grouped), Set(BMSFamily.allCases))
+        for category in BMSFamily.Category.allCases {
+            for family in category.families {
+                XCTAssertEqual(family.category, category)
+                XCTAssertEqual(try JSONDecoder().decode(BMSFamily.self, from: JSONEncoder().encode(family)), family)
+            }
+        }
+        XCTAssertEqual(BMSFamily.dl.rawValue, "dl")
+        XCTAssertEqual(BMSFamily.Category.protectionBoard.title, "保护板")
+        XCTAssertEqual(BMSFamily.Category.meter.title, "电量计")
+    }
     func testIdentificationRequiresNameOrFullManufacturerMarker() {
         XCTAssertEqual(BMSFamily.identify(name: "dl-bms-01"), .dl)
         XCTAssertEqual(BMSFamily.identify(name: "", manufacturerID: 0x6c64, manufacturerData: Data(hex("646c6b6a6d6b01020304050600"))), .dl)

@@ -3,6 +3,22 @@ import Foundation
 /// Selected support levels follow maibms 6bbb5d6 (2026-11-20); identification is not protocol validation.
 public enum BMSFamily: String, CaseIterable, Codable {
     case ant, yanyang, jikong, lanbao, jbd, luxing, dl
+    public enum Category: String, CaseIterable {
+        case protectionBoard, meter
+        public var title: String { self == .protectionBoard ? CWL("保护板") : CWL("电量计") }
+        public var families: [BMSFamily] {
+            switch self {
+            case .protectionBoard: [.ant, .jikong, .yanyang, .jbd]
+            case .meter: [.lanbao, .luxing, .dl]
+            }
+        }
+    }
+    public var category: Category {
+        switch self {
+        case .lanbao, .luxing, .dl: .meter
+        default: .protectionBoard
+        }
+    }
     public var title: String {
         switch self {
         case .ant: return CWL("蚂蚁保护板")

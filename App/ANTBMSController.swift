@@ -290,19 +290,23 @@ final class ANTBMSController: NSObject {
                         .action(CWL("设置模块登录信息"), icon: ("key", .systemBlue)) { [unowned self] in self.configureBMSAccess() }
                     ]))
                 }
-                let rows = BMSFamily.allCases.map { family -> SettingsRow in
-                    var row = SettingsRow.action(family.title) { [unowned self] in
-                        self.bmsClient.setFamily(family); self.reloadVisibleSettings()
+                for category in BMSFamily.Category.allCases {
+                    let rows = category.families.map { family -> SettingsRow in
+                        var row = SettingsRow.action(family.title) { [unowned self] in
+                            self.bmsClient.setFamily(family); self.reloadVisibleSettings()
+                        }
+                        row.checked = { [unowned self] in self.bmsClient.selectedFamily == family }
+                        row.subtitle = { family.supportDescription }
+                        return row
                     }
-                    row.checked = { [unowned self] in self.bmsClient.selectedFamily == family }
-                    row.subtitle = { family.supportDescription }
-                    return row
+                    sections.append(SettingsSection(category.title, footer: "更改后按所选协议重新连接。仅接入实时读取，不提供改参数、校准或 MOS 开关。", rows))
                 }
-                sections.append(SettingsSection(CWL("指定当前设备板型"), footer: "更改后按所选协议重新连接。各品牌仅接入实时读取，不提供改参数、校准或 MOS 开关。新增板型仍需真机核验。", rows))
             } else {
-                sections.append(SettingsSection(CWL("支持范围"), BMSFamily.allCases.map {
-                    .info($0.title, $0.supportDescription)
-                }))
+                for category in BMSFamily.Category.allCases {
+                    sections.append(SettingsSection(category.title, category.families.map {
+                        .info($0.title, $0.supportDescription)
+                    }))
+                }
             }
             return sections
         }
@@ -310,29 +314,26 @@ final class ANTBMSController: NSObject {
 
     private func chooseBMSFamily(for id: UUID) {
         let suggested = bmsClient.devices.first { $0.id == id }?.family
-        let prompt = UIAlertController(title: CWL("确认保护板型号"), message: "名称和服务只能提供提示，请按实际保护板选择。连接后核对读数，再保存到此设备。", preferredStyle: .actionSheet)
-        let families = BMSFamily.allCases.sorted { left, right in
-            if left == right { return false }
-            if left == suggested { return true }
-            if right == suggested { return false }
-            return BMSFamily.allCases.firstIndex(of: left)! < BMSFamily.allCases.firstIndex(of: right)!
-        }
-        for family in families {
-            let title = family.title + (family == suggested ? "（设备提示）" : "")
-            prompt.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                guard let self else { return }
-                guard self.bmsClient.select(id, family: family, requiresConfirmation: true) else {
-                    self.alert(CWL("设备列表已更新"), CWL("请重新扫描并选择设备。")); return
+        let controller = page("选择电池设备类型") { [unowned self] in
+            var sections: [SettingsSection] = []
+            for category in BMSFamily.Category.allCases {
+                let rows = category.families.map { family -> SettingsRow in
+                    var row = SettingsRow.action(family.title) { [unowned self] in
+                        guard self.bmsClient.select(id, family: family, requiresConfirmation: true) else {
+                            self.alert(CWL("设备列表已更新"), CWL("请重新扫描并选择设备。")); return
+                        }
+                        guard let navigation = self.rootPage?.navigationController else { return }
+                        // Replace the type chooser, so setup confirmation/cancellation returns to the device list.
+                        navigation.setViewControllers(Array(navigation.viewControllers.dropLast()) + [self.bmsSetupPage()], animated: true)
+                    }
+                    row.subtitle = { (family == suggested ? "设备提示 · " : "") + family.protocolDescription }
+                    return row
                 }
-                self.rootPage?.navigationController?.pushViewController(self.bmsSetupPage(), animated: true)
-            })
+                sections.append(SettingsSection(category.title, footer: "名称和服务仅提供提示，请按实际设备选择。连接后核对读数，再保存。", rows))
+            }
+            return sections
         }
-        prompt.addAction(UIAlertAction(title: "取消", style: .cancel))
-        guard let rootPage else { return }
-        let presenter: UIViewController = rootPage.navigationController ?? rootPage
-        prompt.popoverPresentationController?.sourceView = presenter.view
-        prompt.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
-        presenter.present(prompt, animated: true)
+        rootPage?.navigationController?.pushViewController(controller, animated: true)
     }
 
     private func configureBMSAccess() {
