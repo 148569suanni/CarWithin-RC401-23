@@ -14,7 +14,7 @@ cp -R "$project_root/Sources/CTDSCarKitCrypto" "$bms_test_dir/Sources/"
 for name in BMSFamily BMSFieldCapabilities BMSExperience BMSReadOnlyProtocol BMSJBDJK BMSYanYang BMSLanbao BMSLuXing BMSDL; do
     cp "$project_root/Sources/TDSCarKitCore/$name.swift" "$bms_test_dir/Sources/TDSCarKitCore/"
 done
-for name in MultibrandBMSTests BMSLuXingTests BMSRecordingCoverageTests BMSDLTests; do
+for name in MultibrandBMSTests BMSLuXingTests BMSRecordingCoverageTests BMSDLTests BMSCapacityTests; do
     cp "$project_root/Tests/TDSCarKitCoreTests/$name.swift" "$bms_test_dir/Tests/TDSCarKitCoreTests/"
 done
 cp "$project_root/Sources/TDSCarKitCore/ANTBMSProtocol.swift" "$bms_test_dir/Sources/TDSCarKitCore/"

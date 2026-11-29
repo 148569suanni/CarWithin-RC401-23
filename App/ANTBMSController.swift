@@ -255,7 +255,7 @@ final class ANTBMSController: NSObject {
                     self.bmsClient.selectedName
                 }) { [unowned self] in self.bmsDevicesPage() }
             ]),
-            SettingsSection("实时电池", footer: "只显示最近 5 秒内的有效数据，断开后自动清空旧值。", [.view(self.bmsLiveSummary)]),
+            SettingsSection("实时电池", footer: "只显示最近 5 秒内的有效数据，断开后自动清空旧值。总容量为设备报告的额定或配置容量，不代表实测健康容量；陆行剩余容量按 SOC × 额定容量计算。未提供的容量显示 --。", [.view(self.bmsLiveSummary)]),
             SettingsSection("显示与记录", [
                 .page(CWL("板型与支持范围"), icon: ("cpu", .systemBlue), detail: { [unowned self] in
                     self.bmsClient.selectedFamily.title
@@ -469,7 +469,7 @@ final class ANTBMSController: NSObject {
                 .action("精简：电量、总压、压差", icon: ("minus.circle", .systemBlue)) { [unowned self] in
                     self.applyBMSCardPreset(ANTBMSCardConfiguration.compactFields)
                 },
-                .action("常用：显示全部六项", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
+                .action("完整：显示全部八项", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
                     self.applyBMSCardPreset(ANTBMSCardConfiguration.Field.allCases)
                 }
             ]))
@@ -477,7 +477,7 @@ final class ANTBMSController: NSObject {
                 guard let control = self.bmsFieldSwitches[field] else { return nil }
                 return .control(field.title, control)
             }
-            sections.append(SettingsSection("显示内容", footer: "至少保留一项。单体压差以 mV 显示；未知读数显示 --，BMS 告警会保留提示。", fields))
+            sections.append(SettingsSection("显示内容", footer: "至少保留一项。单体压差以 mV 显示，容量以 Ah 显示；未知读数显示 --，有效零值正常显示。BMS 告警会保留提示。", fields))
             return sections
         }
     }
