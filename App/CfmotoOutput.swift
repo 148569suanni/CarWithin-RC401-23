@@ -19,6 +19,7 @@ struct CfmotoProfile: Equatable {
     let label: String
 
     var discoversEasyConn = false
+    var pxcVariant: PxcConnection.Variant = .standard
 
     static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
     static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
@@ -138,7 +139,10 @@ final class CfmotoOutput {
                 let maxReconnectDuration: TimeInterval = 180
                 while active {
                     let conn = PxcConnection(localIP: localAddress, targetIP: targetAddress,
-                                             phone: phone, dashboard: profile.label, discoversEasyConn: profile.discoversEasyConn, log: onLog)
+                                             phone: phone, dashboard: profile.label,
+                                             identityProvider: { try TailingIdentity.load(keySize: self.profile.pxcVariant == .ns150la ? 1024 : 2048) },
+                                             discoversEasyConn: profile.discoversEasyConn,
+                                             variant: profile.pxcVariant, log: onLog)
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start()
@@ -159,13 +163,18 @@ final class CfmotoOutput {
                         report("仪表已连接，等待 CarPlay 画面…")
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
+                        let respondsToEveryPull = profile.pxcVariant == .ns150la
                         while active {
                             try conn.checkHealth()
+                            if respondsToEveryPull { try conn.waitForH264Request() }
                             let ready = queue.sync { latest != nil }
-                            if !ready { Thread.sleep(forTimeInterval: 0.05); continue }
                             let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
-                            if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
-                            try conn.waitForH264Request()
+                            if !ready || remaining > 0 {
+                                if respondsToEveryPull { try conn.sendEmptyFrame() }
+                                else { Thread.sleep(forTimeInterval: ready ? min(remaining, 0.04) : 0.05) }
+                                continue
+                            }
+                            if !respondsToEveryPull { try conn.waitForH264Request() }
                             nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(effectiveFps)
                             guard active else { break }
                             let result = queue.sync { () -> H264EncodedFrame? in
@@ -173,6 +182,7 @@ final class CfmotoOutput {
                                 return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
                             }
                             guard let result else {
+                                if respondsToEveryPull { try conn.sendEmptyFrame(); continue }
                                 // 仪表已经拉帧，这里保留请求，最多等 3 秒以容忍锁屏重建期间的编码恢复与关键帧到达。
                                 var recovered: H264EncodedFrame?
                                 for _ in 0..<60 where active && recovered == nil {
@@ -350,8 +360,9 @@ final class CfmotoOutput {
                 do {
                     if encoder == nil {
                         guard now - lastCodecFailure >= 0.5 else { return nil }
+                        let level = profile.pxcVariant == .ns150la ? kVTProfileLevel_H264_Baseline_3_1 : kVTProfileLevel_H264_Baseline_AutoLevel
                         encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
-                                                  fps: effectiveFps, bitrate: effectiveBitrate) { [weak self] result in
+                                                  fps: effectiveFps, bitrate: effectiveBitrate, profileLevel: level) { [weak self] result in
                             guard let self else { return }
                             self.lock.withLock { self.encoded = result }
                         }

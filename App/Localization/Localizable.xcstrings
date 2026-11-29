@@ -8843,6 +8843,23 @@
         }
       }
     },
+    "在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi。仪表 IP 留空时使用本机网段 .1。投屏窗口为 448×384，使用 iPhone 操作 CarPlay。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings, join the instrument Wi-Fi whose name starts with DIRECT-go-SDH-. Leave its IP blank to use .1 on the current subnet. The projection area is 448×384. Use your iPhone to control CarPlay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi。仪表 IP 留空时使用本机网段 .1。投屏窗口为 448×384，使用 iPhone 操作 CarPlay。"
+          }
+        }
+      }
+    },
     "在系统设置加入 DIRECT-WJMT_ 开头的仪表 Wi-Fi，并核对 Wi-Fi 预设。IP 留空尝试本机网段 .1，失败时填写仪表实际地址。首次先前台测试；480×208 是投屏区域，仪表英寸数尚待确认。" : {
       "localizations" : {
         "en" : {
@@ -12437,6 +12454,23 @@
         }
       }
     },
+    "新大洲本田 NS150LA" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sundiro Honda NS150LA"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新大洲本田 NS150LA"
+          }
+        }
+      }
+    },
     "无极 DS800X" : {
       "localizations" : {
         "en" : {
@@ -14168,6 +14202,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本次连接已自动重启 2 次，不再重启：{1}"
+          }
+        }
+      }
+    },
+    "本田" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Honda"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本田"
           }
         }
       }

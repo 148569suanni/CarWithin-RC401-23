@@ -20,6 +20,18 @@ func cfmotoNegotiationSmoke() throws {
     precondition(short.size.width == 800 && short.size.height == 386 && short.size.fps == 25 && short.encoder == 2)
     let unusualFPS = try PxcConnection.captureConfiguration(body(800, 386, UInt32.max))
     precondition(unusualFPS.size.fps == 25)
+    // CONFIG_CAPTURE request and successful reply from the NS150LA instrument.
+    let hondaBody = Data([0xc0, 0x01, 0x80, 0x01, 0, 0, 0, 0, 2, 0, 0, 0]
+        + Array(repeating: 0, count: 17) + [1])
+    let honda = try PxcConnection.captureConfiguration(hondaBody, variant: .ns150la)
+    precondition(honda.size == .init(width: 448, height: 384, fps: 30))
+    precondition(honda.replyPayload == Data([3, 0, 0, 0, 0xc0, 1, 0x80, 1]))
+    let standard = try PxcConnection.captureConfiguration(hondaBody)
+    precondition(standard.replyPayload == Data([2, 0, 0, 0, 0xc0, 1, 0x80, 1, 1]))
+    let hondaIdentity = try TailingIdentity.generate(keySize: 1024)
+    let hondaProof = try hondaIdentity.sign("ns150la-fixture")
+    precondition(hondaProof.count == 128)
+    try hondaIdentity.verify(hondaProof, huid: "ns150la-fixture")
     for invalid in [Data(), Data([0, 4, 0]), body(0, 480), body(65535, 480), body(800, 0)] {
         do { _ = try PxcConnection.validatedMediaSize(invalid); fatalError("Accepted invalid PXC media configuration") }
         catch TailingError.protocolFailure { }
