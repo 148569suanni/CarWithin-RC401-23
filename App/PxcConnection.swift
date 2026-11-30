@@ -173,9 +173,14 @@ final class PxcConnection: @unchecked Sendable {
         }
         log("\(dashboard) TCP 已监听 \(localIP):\(Port.control)/\(Port.media)/\(Port.video)，正在探测仪表")
 
-        try probe()
-
-        let deadline = Date().addingTimeInterval(20)
+        let deadline: Date
+        if variant == .ns150la {
+            deadline = Date().addingTimeInterval(20)
+            try wakeNS150LA(until: deadline)
+        } else {
+            try probe()
+            deadline = Date().addingTimeInterval(20)
+        }
         condition.lock()
         defer { condition.unlock() }
         while !closed && failure == nil && (huid == nil || !configured || !mediaStarted || video == nil) {
@@ -198,15 +203,7 @@ final class PxcConnection: @unchecked Sendable {
                 let socket = try TailingSocket.create()
                 defer { socket.close() }
                 try socket.connect(localIP: localIP, remoteIP: targetIP, port: probePort, timeout: 3)
-                let body = try TailingProtocol.json(["phoneType": "Android", "packageName": variant.packageName ?? discoveryPackage ?? phone.package])
-                try socket.write(TailingProtocol.control(Command.probe, payload: body))
-                let reply = try TailingProtocol.readControl { try socket.readExactly($0, timeout: 4) }
-                let text = String(data: reply.payload, encoding: .utf8) ?? ""
-                log("\(dashboard) 探测#\(attempt) ← 0x\(String(format: "%08x", reply.command)) \(text)")
-                guard reply.command == Command.probeAck, try TailingProtocol.object(reply.payload)["status"] as? Bool == true else {
-                    throw TailingError.protocolFailure("仪表拒绝了投屏探测：\(text)")
-                }
-                log("\(dashboard) 仪表同意投屏，正在等它回连 \(Port.control)/\(Port.media)/\(Port.video)")
+                try exchangeProbe(on: socket, attempt: attempt)
                 return
             } catch {
                 lastError = error
@@ -218,6 +215,60 @@ final class PxcConnection: @unchecked Sendable {
             }
         }
         throw lastError ?? TailingError.timeout("探测仪表")
+    }
+
+    private func exchangeProbe(on socket: TailingSocket, attempt: Int, deadline: Date? = nil) throws {
+        func timeout(_ fallback: TimeInterval) -> TimeInterval {
+            guard let deadline else { return fallback }
+            return max(0.001, min(fallback, deadline.timeIntervalSinceNow))
+        }
+        let body = try TailingProtocol.json(["phoneType": "Android", "packageName": variant.packageName ?? discoveryPackage ?? phone.package])
+        try socket.write(TailingProtocol.control(Command.probe, payload: body), timeout: timeout(5))
+        let reply = try TailingProtocol.readControl { try socket.readExactly($0, timeout: timeout(4)) }
+        let text = String(data: reply.payload, encoding: .utf8) ?? ""
+        log("\(dashboard) 探测#\(attempt) ← 0x\(String(format: "%08x", reply.command)) \(text)")
+        guard reply.command == Command.probeAck, try TailingProtocol.object(reply.payload)["status"] as? Bool == true else {
+            throw TailingError.protocolFailure("仪表拒绝了投屏探测：\(text)")
+        }
+        log("\(dashboard) 仪表同意投屏，正在等它回连 \(Port.control)/\(Port.media)/\(Port.video)")
+    }
+
+    private func wakeNS150LA(until deadline: Date) throws {
+        var attempt = 0
+        var lastError: Error?
+        while try !waitForNS150LAIdentity(until: Date()), deadline.timeIntervalSinceNow > 0 {
+            attempt += 1
+            let nextProbe = min(deadline, Date().addingTimeInterval(2))
+            do {
+                let socket = try tracked(TailingSocket.create())
+                defer { socket.close() }
+                try socket.connect(localIP: localIP, remoteIP: targetIP, port: probePort,
+                                   timeout: max(0.001, nextProbe.timeIntervalSinceNow))
+                try exchangeProbe(on: socket, attempt: attempt, deadline: nextProbe)
+                return
+            } catch {
+                if try waitForNS150LAIdentity(until: Date()) { return }
+                if let tailing = error as? TailingError, case .system(_, let code) = tailing,
+                   code == EPERM || code == EADDRNOTAVAIL { throw error }
+                lastError = error
+                log("\(dashboard) 唤醒探测 \(localIP) → \(targetIP):\(probePort) 第 \(attempt) 次失败：\(error.localizedDescription)")
+                if try waitForNS150LAIdentity(until: nextProbe) { return }
+            }
+        }
+        if try waitForNS150LAIdentity(until: Date()) { return }
+        throw lastError ?? TailingError.timeout("唤醒探测 10930")
+    }
+
+    /// The instrument may connect before its wake response reaches us. Only a completed
+    /// identity exchange counts here; the idle 10922 push socket cannot satisfy the wait.
+    private func waitForNS150LAIdentity(until deadline: Date) throws -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        while huid == nil && !closed && failure == nil {
+            if !condition.wait(until: deadline) { break }
+        }
+        try checkLocked()
+        return huid != nil
     }
 
     // MARK: - 反向连接
@@ -295,9 +346,11 @@ final class PxcConnection: @unchecked Sendable {
         case Command.heartbeat:
             try reply(socket, request.command, payload: Data())
         case Command.phoneCapabilities where variant == .ns150la,
-             Command.queryStatus where variant == .ns150la,
-             Command.queryWeather where variant == .ns150la:
+             Command.queryStatus where variant == .ns150la:
             try reply(socket, request.command, payload: Data())
+        case Command.queryWeather where variant == .ns150la:
+            // This request expects a weather result. The instrument rejects command + 1.
+            break
         case Command.updateNotice where variant == .ns150la:
             // Match the instrument's empty acknowledgement without opening an update session.
             try reply(socket, request.command, payload: Data())

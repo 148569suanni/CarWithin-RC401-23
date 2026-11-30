@@ -32,15 +32,18 @@ private final class Box<Value>: @unchecked Sendable {
 
 @main
 struct TailingTests {
-    static func ns150laSession() throws {
+    static func ns150laSession(delayedProbe: Bool = false) throws {
         let address = "127.0.0.1"
-        let probe = try TailingSocket.listening(localIP: address, port: 10930)
-        defer { probe.close() }
+        let initialProbe = delayedProbe ? nil : try TailingSocket.listening(localIP: address, port: 10930)
+        defer { initialProbe?.close() }
         let identity = try NS150LAIdentity.generate()
         let phone = TailingPhoneInfo(package: "test", versionCode: 1, model: "test", systemVersion: "test",
                                      width: 448, height: 384, rotation: 0)
+        let fourthRefusal = DispatchSemaphore(value: 0)
         let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150LA",
-                                       identityProvider: { identity }, variant: .ns150la, log: { _ in })
+                                       identityProvider: { identity }, variant: .ns150la, log: { message in
+            if message.contains("10930") && message.contains("第 4 次失败") { fourthRefusal.signal() }
+        })
         defer { connection.close() }
         let started = DispatchSemaphore(value: 0)
         let startError = Box<Error?>(nil)
@@ -63,6 +66,12 @@ struct TailingTests {
             return try TailingProtocol.readAuxiliary { try socket.readExactly($0, timeout: 2) }
         }
 
+        if delayedProbe {
+            try expect(fourthRefusal.wait(timeout: .now() + 10) == .success, "NS150LA retried while 10930 refused connections")
+            try expect(started.wait(timeout: .now() + 0.25) == .timedOut, "the fourth refusal keeps the wake window open")
+        }
+        let probe = try initialProbe ?? TailingSocket.listening(localIP: address, port: 10930)
+        defer { if delayedProbe { probe.close() } }
         let probeSocket = try probe.accept(remoteIP: address)
         defer { probeSocket.close() }
         let request = try TailingProtocol.readControl { try probeSocket.readExactly($0, timeout: 2) }
@@ -80,6 +89,9 @@ struct TailingTests {
         try expect(try control(idle, 0x20000).command == 0x20001, "NS150LA idle push channel")
         let noticeAck = try control(main, 0x104a0, Data("{}".utf8))
         try expect(noticeAck.command == 0x104a1 && noticeAck.payload.isEmpty, "NS150LA notice must receive an empty acknowledgement")
+        try main.write(TailingProtocol.control(0x10630))
+        try expect(try control(main, 0x70000000).command == 0x70000001,
+                   "NS150LA weather query has no generic acknowledgement")
 
         let auxiliary = try connect(10921)
         defer { auxiliary.close() }
@@ -114,6 +126,32 @@ struct TailingTests {
         print("PASS: NS150LA empty notice acknowledgement, idle PXC channel and video disconnect")
     }
 
+    static func cancelNS150LAWakeProbe() throws {
+        let address = "127.0.0.1"
+        let probe = try TailingSocket.listening(localIP: address, port: 10930)
+        defer { probe.close() }
+        let identity = try NS150LAIdentity.generate()
+        let phone = TailingPhoneInfo(package: "test", versionCode: 1, model: "test", systemVersion: "test",
+                                     width: 448, height: 384, rotation: 0)
+        let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150LA",
+                                       identityProvider: { identity }, variant: .ns150la, log: { _ in })
+        defer { connection.close() }
+        let finished = DispatchSemaphore(value: 0)
+        let didClose = Box(false)
+        DispatchQueue.global().async {
+            defer { finished.signal() }
+            do { try connection.start() }
+            catch TailingError.closed { didClose.set(true) }
+            catch { }
+        }
+        let instrument = try probe.accept(remoteIP: address)
+        defer { instrument.close() }
+        _ = try TailingProtocol.readControl { try instrument.readExactly($0, timeout: 2) }
+        connection.close()
+        try expect(finished.wait(timeout: .now() + 1) == .success && didClose.get(), "closing NS150LA interrupts an in-flight wake probe")
+        print("PASS: NS150LA wake cancellation")
+    }
+
     static func main() throws {
         for message in [TailingError.timeout("TCP8200").localizedDescription,
                         TailingError.protocolFailure("Yunmo").localizedDescription,
@@ -130,6 +168,8 @@ struct TailingTests {
         try pxcAutoStartProbeSmoke()
         try cfmotoNegotiationSmoke()
         try ns150laSession()
+        try ns150laSession(delayedProbe: true)
+        try cancelNS150LAWakeProbe()
         try zeehoAE6SizeSmoke()
         try frames()
         try identity()
