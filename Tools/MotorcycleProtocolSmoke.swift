@@ -21,7 +21,7 @@ final class ThinkerRideBLE {
 }
 @main struct MotorcycleProtocolTests {
     static func main() throws {
-        try expect(MotorcycleProfile.allCases.count == 15, "profile list")
+        try expect(MotorcycleProfile.allCases.count == 16, "profile list")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove450Rally.byteCatBLE && !MotorcycleProfile.kove800X.byteCatBLE, "BLE dialect per model")
         try expect(MotorcycleProfile.benelliTRK.pxcProfile.discoversEasyConn, "new EasyConn discovery gated")

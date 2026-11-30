@@ -55,6 +55,7 @@ final class MotorcycleOutput {
         private var encodeWidth: Int
         private var encodeHeight: Int
         private let erya: EryaConnection?
+        private let kove450RR: Kove450RRConnection?
         private let eryaVideoPort: UInt16
         private let eryaControlPort: UInt16
         private let yunmo: YunmoConnection?
@@ -79,6 +80,7 @@ final class MotorcycleOutput {
             self.queue = queue
             self.eryaVideoPort = eryaVideoPort; self.eryaControlPort = eryaControlPort
             self.erya = profile.transport == .erya ? EryaConnection(log: onLog) : nil
+            self.kove450RR = profile.transport == .kove450RRH264 ? Kove450RRConnection(log: onLog) : nil
             self.profile = profile
             self.encodeWidth = profile.width
             self.encodeHeight = profile.height
@@ -97,6 +99,7 @@ final class MotorcycleOutput {
                 do {
                     let size: (Int, Int)
                     if let erya { size = try erya.start(local: localAddress, target: targetAddress, videoPort: eryaVideoPort, controlPort: eryaControlPort) }
+                    else if let kove450RR { size = try kove450RR.start(local: localAddress, target: targetAddress, videoPort: eryaVideoPort, controlPort: eryaControlPort) }
                     else if let shouqu { size = try shouqu.start() }
                     else if let yunmo { size = try yunmo.start(local: localAddress, target: targetAddress) }
                     else if let thinker, let device { size = try thinker.start(local: localAddress, target: targetAddress, device: device) }
@@ -107,7 +110,7 @@ final class MotorcycleOutput {
                     var first = true
                     var nextFrame = ProcessInfo.processInfo.systemUptime
                     while active {
-                        try erya?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
+                        try erya?.checkHealth(); try kove450RR?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
                         let ready = queue.sync { latest != nil }
                         if !ready { Thread.sleep(forTimeInterval: 0.05); continue }
                         let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
@@ -148,11 +151,13 @@ final class MotorcycleOutput {
                             }
                             guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
                             try thinker?.send(recovered.data)
+                            try sendKove(recovered)
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                             continue
                         }
                         try thinker?.send(result.data)
+                        try sendKove(result)
                         first = false
                         report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                     }
@@ -162,14 +167,20 @@ final class MotorcycleOutput {
                         report("\(profile.title)连接失败：\(error.localizedDescription)")
                     }
                 }
-                erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+                erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
                 queue.async { [self] in close() }
             }
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
 
-        func cancel() { lock.withLock { cancelled = true }; erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close() }
+        func cancel() { lock.withLock { cancelled = true }; erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close() }
+
+        private func sendKove(_ frame: H264EncodedFrame) throws {
+            guard let kove450RR else { return }
+            let ms = CMTimeConvertScale(frame.presentationTime, timescale: 1000, method: .roundTowardZero).value
+            try kove450RR.send(frame.data, milliseconds: UInt32(truncatingIfNeeded: ms))
+        }
 
         func append(_ data: Data, keyframe: Bool) {
             let (accepted, needsKeyframe) = lock.withLock {
@@ -243,7 +254,9 @@ final class MotorcycleOutput {
                 if encoder == nil {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
                     encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
-                                              fps: profile.fps, bitrate: profile.width * profile.height * 3) { [weak self] result in
+                                              fps: profile.fps,
+                                              bitrate: kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3,
+                                              profileLevel: kove450RR != nil ? kVTProfileLevel_H264_Main_3_0 : kVTProfileLevel_H264_Baseline_AutoLevel) { [weak self] result in
                         guard let self else { return }
                         self.lock.withLock { self.encoded = result }
                     }
@@ -311,7 +324,7 @@ final class MotorcycleOutput {
 
         func close() {
             lock.withLock { acceptingFrames = false }
-            erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+            erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
             decoder?.invalidate()
             decoder = nil
             encoder?.invalidate()

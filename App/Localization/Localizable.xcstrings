@@ -1,6 +1,57 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "凯越 450RR 曼岛Ⅱ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOVE 450RR Isle of Man II"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凯越 450RR 曼岛Ⅱ"
+          }
+        }
+      }
+    },
+    "640×352 · H.264 · 目标 30 FPS · 原厂仪表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "640×352 · H.264 · Target 30 FPS · Original cluster"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "640×352 · H.264 · 目标 30 FPS · 原厂仪表"
+          }
+        }
+      }
+    },
+    "仅用于凯越 450RR 曼岛Ⅱ原厂仪表，尚待实车验证。请停车测试，先退出凯越官方 App 投屏，再加入仪表 Wi-Fi；默认 IP 192.168.13.1，画面端口 11111、控制端口 11113。暂不支持车把控制。失败时请导出诊断日志。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the KOVE 450RR Isle of Man II original cluster; vehicle validation is pending. Test while parked. Stop casting from the official KOVE app, then join the cluster Wi-Fi. Default IP: 192.168.13.1; video port: 11111; control port: 11113. Handlebar controls are not supported. Export diagnostics if the connection fails."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅用于凯越 450RR 曼岛Ⅱ原厂仪表，尚待实车验证。请停车测试，先退出凯越官方 App 投屏，再加入仪表 Wi-Fi；默认 IP 192.168.13.1，画面端口 11111、控制端口 11113。暂不支持车把控制。失败时请导出诊断日志。"
+          }
+        }
+      }
+    },
     "\n下次启动：{1}×{2} · {3} FPS · {4}" : {
       "extractionState" : "manual",
       "localizations" : {
