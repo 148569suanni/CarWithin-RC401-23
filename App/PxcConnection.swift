@@ -27,6 +27,9 @@ final class PxcConnection: @unchecked Sendable {
         static let clientInfo: UInt32 = 0x10010
         static let querySpeed: UInt32 = 0x10690
         static let checkSN: UInt32 = 0x103e0
+        static let clientInfoAck: UInt32 = 0x10040
+        static let queryTime: UInt32 = 0x10450
+        static let switchFront: UInt32 = 0x201d0
         static let heartbeat: UInt32 = 0x70000000
         static let probe: UInt32 = 0x70000010
         static let probeAck: UInt32 = 0x70000011
@@ -44,6 +47,8 @@ final class PxcConnection: @unchecked Sendable {
     private var probePort: UInt16 = Port.probe
     private var discoveryPackage: String?
     private let discoversEasyConn: Bool
+    /// 车型差异开关：包名、帧尾时间戳、扩展位回包。春风等旧 Profile 用 .standard，行为不变。
+    private let options: PxcProfileOptions
     private let phone: TailingPhoneInfo
     private let dashboard: String
     private let identityProvider: () throws -> TailingIdentity
@@ -56,17 +61,23 @@ final class PxcConnection: @unchecked Sendable {
     private var identity: TailingIdentity?
     private var huid: String?
     private var video: TailingSocket?
+    /// 10922 上收到 0x00020000 的那条连接（P2C 主动推送通道）。
+    private var p2cChannel: TailingSocket?
+    private var pendingSwitchFront = false
     private var configured = false
     private var mediaStarted = false
     private var frameRequested = false
+    private var frameRequests = 0
     private var negotiated = MediaSize(width: 800, height: 384, fps: 30)
     private var framesSent = 0
 
     init(localIP: String, targetIP: String, phone: TailingPhoneInfo, dashboard: String,
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          discoversEasyConn: Bool = false,
+         options: PxcProfileOptions = .standard,
          log: @escaping (String) -> Void) {
         self.discoversEasyConn = discoversEasyConn
+        self.options = options
         self.localIP = localIP
         self.targetIP = targetIP
         self.phone = phone
@@ -162,7 +173,9 @@ final class PxcConnection: @unchecked Sendable {
                 let socket = try TailingSocket.create()
                 defer { socket.close() }
                 try socket.connect(localIP: localIP, remoteIP: targetIP, port: probePort, timeout: 3)
-                let body = try TailingProtocol.json(["phoneType": "Android", "packageName": discoveryPackage ?? phone.package])
+                // 车机按包名识别客户端：本田只认 com.sundirohonda.app。
+                let reportedPackage = options.clientPackage ?? discoveryPackage ?? phone.package
+                let body = try TailingProtocol.json(["phoneType": "Android", "packageName": reportedPackage])
                 try socket.write(TailingProtocol.control(Command.probe, payload: body))
                 let reply = try TailingProtocol.readControl { try socket.readExactly($0, timeout: 4) }
                 let text = String(data: reply.payload, encoding: .utf8) ?? ""
@@ -228,6 +241,9 @@ final class PxcConnection: @unchecked Sendable {
         } catch {
             if let tailing = error as? TailingError, case .closed = tailing { return }
             if !isClosed { log("\(dashboard) TCP\(port) 链路中断：\(error.localizedDescription)") }
+            condition.lock()
+            if p2cChannel === socket { p2cChannel = nil }
+            condition.unlock()
             fail(error)
         }
     }
@@ -240,6 +256,14 @@ final class PxcConnection: @unchecked Sendable {
             try reply(socket, request.command, payload: Data())
         case Command.channelData:
             try reply(socket, request.command, payload: Data())
+            // 收到 0x00020000 的这条 10922 连接就是 P2C 主动推送通道。
+            condition.lock()
+            p2cChannel = socket
+            let pending = pendingSwitchFront
+            pendingSwitchFront = false
+            condition.unlock()
+            log("\(dashboard) P2C 通道就绪（0x00020000）")
+            if pending && options.sendsSwitchFront { try sendSwitchFront(socket) }
         case Command.clientInfo:
             try clientInfo(socket, request)
         case Command.querySpeed:
@@ -247,11 +271,27 @@ final class PxcConnection: @unchecked Sendable {
             try reply(socket, request.command, payload: Data())
         case Command.checkSN:
             try checkSerialNumber(socket, request)
+        case Command.clientInfoAck:
+            // 本田在此下发 {"supportFunction":1,"maxNaviIcon":80}，不回包会停在等 DataStart。
+            guard options.repliesClientInfoAck else {
+                log(String(format: "\(dashboard) 控制通道 0x%08x（%d 字节）未回包", request.command, request.payload.count))
+                break
+            }
+            log("\(dashboard) 仪表下发 0x00010040：\(String(data: request.payload, encoding: .utf8) ?? "")")
+            try reply(socket, request.command, payload: Data())
+            log("\(dashboard) → 已回 0x00010041")
+        case Command.queryTime:
+            log("\(dashboard) 仪表请求同步时间")
+            try reply(socket, request.command, payload: try Self.queryTimeReply())
         case Command.heartbeat:
             try reply(socket, request.command, payload: Data())
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
+            if options.repliesGenericControl, Self.needsGenericAck(request.command) {
+                try reply(socket, request.command, payload: Data())
+                log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
+            }
         }
     }
 
@@ -268,6 +308,7 @@ final class PxcConnection: @unchecked Sendable {
         }
         condition.lock(); let identity = self.identity; condition.unlock()
         guard let identity else { throw TailingError.closed }
+        let supportFunction = (object["supportFunction"] as? NSNumber)?.intValue ?? 0
         let signature = try identity.sign(huid)
         let replyObject: [String: Any] = [
             "pxcVersion": "1.0.2",
@@ -275,16 +316,17 @@ final class PxcConnection: @unchecked Sendable {
             "phoneBrand": "Apple",
             "phoneModel": phone.model,
             "phoneOsVersion": phone.systemVersion,
-            "phoneOs": "iOS",
-            "package": phone.package,
-            "versionCode": phone.versionCode,
+            "phoneOs": options.phoneOS,
+            "package": options.clientPackage ?? phone.package,
+            "versionCode": options.clientVersionCode ?? phone.versionCode,
             "token": 0,
             "pubkey": try identity.publicKey().base64EncodedString(),
             "encryptedHUID": signature.base64EncodedString(),
             "bluetoothName": "CarWithin",
             "supportH264IFrame": true,
-            "supportFunction": 0,
-            "appVersionFingerPrint": "carwithin"
+            "supportFunction": supportFunction,
+            "supportFunctionEx": 0,
+            "appVersionFingerPrint": options.fingerprint
         ]
         try reply(socket, request.command, payload: try TailingProtocol.json(replyObject))
         condition.lock()
@@ -307,6 +349,41 @@ final class PxcConnection: @unchecked Sendable {
         log("\(dashboard) → SN 校验通过")
     }
 
+    /// 车机规则：未命名的偶数命令回 cmd+1；应答（奇数）、错误/推送（0x80/0x60 段）和固定例外不回。
+    static func needsGenericAck(_ command: UInt32) -> Bool {
+        if command & 1 == 1 { return false }
+        let high = command & 0xff00_0000
+        if high == 0x8000_0000 || high == 0x6000_0000 { return false }
+        switch command {
+        case 0x0004_0010, 0x0003_0020, 0x0003_0030, 0x0003_0040, 0x0001_02b0: return false
+        default: return true
+        }
+    }
+
+    /// 仪表同步时间请求的回复，字段与官方 Carman SDK 一致。
+    static func queryTimeReply() throws -> Data {
+        let now = Date()
+        let zone = TimeZone.current
+        let utcMilliseconds = Int64((now.timeIntervalSince1970 * 1000).rounded())
+        let localMilliseconds = utcMilliseconds + Int64(zone.secondsFromGMT(for: now)) * 1000
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = "dd.MM.yyyy HH:mm:ss:SSS"
+        return try TailingProtocol.json([
+            "time": utcMilliseconds,
+            "currentTime": localMilliseconds,
+            "currentTimeZone": zone.identifier,
+            "dateTime": formatter.string(from: now)
+        ])
+    }
+
+    /// 本田：回完采集配置后，在 10922 P2C 通道推 0x000201D0，车机才切到镜像页开始拉帧。
+    private func sendSwitchFront(_ socket: TailingSocket) throws {
+        try socket.write(TailingProtocol.control(Command.switchFront, payload: Data()))
+        log("\(dashboard) → 已发 0x000201d0 SWITCH_FRONT")
+    }
+
     private func reply(_ socket: TailingSocket, _ command: UInt32, payload: Data) throws {
         try socket.write(TailingProtocol.control(command &+ 1, payload: payload))
     }
@@ -321,7 +398,9 @@ final class PxcConnection: @unchecked Sendable {
             let capture = try Self.captureConfiguration(body)
             let size = capture.size
             let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
-            let fps = size.fps, encoder = capture.encoder
+            // 仪表可能给 wantFps=0、encoder=2（建议值）；本田实测要按 24fps 编、回 3。
+            let fps = capture.reportedFPS.flatMap { (10...60).contains($0) ? Int($0) : nil } ?? options.fallbackFPS
+            let encoder = options.encoderOverride ?? capture.encoder
             let ext = capture.extensionFlag
             let alignedWidth = size.width, alignedHeight = size.height
             condition.lock()
@@ -332,8 +411,22 @@ final class PxcConnection: @unchecked Sendable {
             payload.appendLE(encoder)
             payload.appendLE(UInt16(alignedWidth))
             payload.appendLE(UInt16(alignedHeight))
-            payload.append(ext)
+            // 协议：第 9 字节 supportExtendProtocol 只在请求里该字段非 0 时附加。
+            // 旧型号固件容忍多发一个字节，所以沿用了 9 字节；本田按 8 字节解析会错位。
+            if options.conditionalExtensionFlag {
+                if ext != 0 { payload.append(ext) }
+            } else {
+                payload.append(ext)
+            }
             try socket.write(TailingProtocol.auxiliary(Command.configCapture + 1, token: request.token, payload: payload))
+            if options.sendsSwitchFront {
+                condition.lock()
+                let target = p2cChannel
+                if target == nil { pendingSwitchFront = true }
+                condition.unlock()
+                if let target { try sendSwitchFront(target) }
+                else { log("\(dashboard) P2C 通道尚未就绪，SWITCH_FRONT 待补发") }
+            }
             condition.lock()
             negotiated = MediaSize(width: alignedWidth, height: alignedHeight, fps: fps > 0 ? fps : 30)
             configured = true
@@ -360,8 +453,13 @@ final class PxcConnection: @unchecked Sendable {
         case Command.dataNext:
             condition.lock()
             frameRequested = true
+            frameRequests += 1
+            let count = frameRequests
             condition.broadcast()
             condition.unlock()
+            if count <= 3 || count % 60 == 0 {
+                log("\(dashboard) 仪表第 \(count) 次请求画面（0x72）")
+            }
         default:
             log(String(format: "\(dashboard) 媒体通道 TCP%d 未命名命令 %d（%d 字节）",
                        Int(port), Int(request.command), request.payload.count))
@@ -381,7 +479,7 @@ final class PxcConnection: @unchecked Sendable {
         frameRequested = false
     }
 
-    func sendH264(_ accessUnit: Data) throws {
+    func sendH264(_ accessUnit: Data, keyframe: Bool = false) throws {
         guard accessUnit.count > 4, accessUnit.count <= 8 * 1_024 * 1_024,
               accessUnit.prefix(4) == Data([0, 0, 0, 1]) else {
             throw TailingError.protocolFailure("H.264 Annex B 帧无效或过长")
@@ -390,8 +488,14 @@ final class PxcConnection: @unchecked Sendable {
         guard let socket = video, !closed else { condition.unlock(); throw TailingError.closed }
         condition.unlock()
         var packet = Data()
-        packet.appendLE(UInt32(accessUnit.count))
+        // 大部分固件是 [4B 长度][Annex-B]；MovieMode 固件在帧尾还带 8B 时间戳，长度要 +8。
+        // NS125LA 实测走 NormalMode，没有尾巴。
+        let withTimestamp = options.appendsVideoTimestamp
+        packet.appendLE(UInt32(accessUnit.count + (withTimestamp ? 8 : 0)))
         packet.append(accessUnit)
+        if withTimestamp {
+            packet.appendLE(UInt64(Date().timeIntervalSince1970 * 1000))
+        }
         do {
             try socket.write(packet)
         } catch {
@@ -401,8 +505,15 @@ final class PxcConnection: @unchecked Sendable {
         let count = framesSent + 1
         framesSent = count
         condition.unlock()
-        if count <= 5 || count % 60 == 0 {
+        if count <= 3 {
+            let head = accessUnit.prefix(8).map { String(format: "%02x", $0) }.joined(separator: " ")
+            log("\(dashboard) 第 \(count) 帧 \(accessUnit.count) 字节 关键帧=\(keyframe) 头=[\(head)]")
+        } else if count % 60 == 0 {
             log("\(dashboard) 第 \(count) 帧 \(accessUnit.count) 字节 已送")
+        }
+        if count == 1, options.resendsSwitchFrontAfterFirstFrame {
+            condition.lock(); let target = p2cChannel; condition.unlock()
+            if let target { try sendSwitchFront(target) }
         }
     }
 
@@ -444,6 +555,8 @@ final class PxcConnection: @unchecked Sendable {
         condition.lock()
         if closed { condition.unlock(); return }
         closed = true
+        p2cChannel = nil
+        pendingSwitchFront = false
         let sockets = resources
         resources.removeAll()
         condition.broadcast()
