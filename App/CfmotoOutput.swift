@@ -139,12 +139,15 @@ final class CfmotoOutput {
                 let maxReconnectDuration: TimeInterval = 180
                 let identityProvider: () throws -> TailingIdentity =
                     profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
+                var reuseSession: PxcConnection?
+                var reuseCount = 0
                 while active {
-                    let conn = PxcConnection(localIP: localAddress, targetIP: targetAddress,
-                                             phone: phone, dashboard: profile.label,
-                                             identityProvider: identityProvider,
-                                             discoversEasyConn: profile.discoversEasyConn,
-                                             variant: profile.pxcVariant, log: onLog)
+                    let conn = reuseSession ?? PxcConnection(localIP: localAddress, targetIP: targetAddress,
+                                                             phone: phone, dashboard: profile.label,
+                                                             identityProvider: identityProvider,
+                                                             discoversEasyConn: profile.discoversEasyConn,
+                                                             variant: profile.pxcVariant, log: onLog)
+                    reuseSession = nil
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start()
@@ -204,6 +207,7 @@ final class CfmotoOutput {
                             }
                             try conn.sendH264(result.data)
                             retryAttempt = 0; disconnectedSince = nil
+                            reuseCount = 0
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                         }
@@ -212,6 +216,17 @@ final class CfmotoOutput {
                             if profile.discoversEasyConn && profile.pxcVariant != .ns150la {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
+                            }
+                            // NS150LA：10930 唤醒探测失败或暂时性错误不能掐断已经建立的会话。
+                            // 主控通道 10922 还在，就把同一个连接交给下一轮循环复用，不重建、不再探测。
+                            if profile.pxcVariant == .ns150la, conn.hasLiveSession, reuseCount < 3 {
+                                reuseCount += 1
+                                onLog("\(profile.label)\(conn.failureDescription(error))，主控通道仍在，跳过 10930 唤醒探测并复用现有会话（第 \(reuseCount) 次）")
+                                retryAttempt = 0
+                                disconnectedSince = nil
+                                reuseSession = conn
+                                sleepWhileActive(0.3)
+                                continue
                             }
                             let now = ProcessInfo.processInfo.systemUptime
                             if disconnectedSince == nil { disconnectedSince = now }
@@ -225,7 +240,8 @@ final class CfmotoOutput {
                             }
                             let delay = retryDelays[min(retryAttempt, retryDelays.count - 1)]
                             retryAttempt += 1
-                            onLog("\(profile.label)输出中断（\(error.localizedDescription)），\(String(format: "%.1f", delay)) 秒后自动重连（第 \(retryAttempt) 次）")
+                            reuseCount = 0
+                            onLog("\(profile.label)输出中断（\(conn.failureDescription(error))），\(String(format: "%.1f", delay)) 秒后自动重连（第 \(retryAttempt) 次）")
                             report("\(profile.label)断开，正在重连…")
                             clearConnection(conn)
                             conn.close()
@@ -250,7 +266,8 @@ final class CfmotoOutput {
                 connection = next
                 return old
             }
-            previous?.close()
+            // 复用同一连接时不能把 previous 关掉，只有换成新连接才关闭旧会话。
+            if let previous, previous !== next { previous.close() }
             return active
         }
 
