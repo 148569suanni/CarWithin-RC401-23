@@ -56,7 +56,10 @@ struct TailingTests {
         let fourthRefusal = DispatchSemaphore(value: 0)
         let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150LA",
                                        identityProvider: { identity }, variant: .ns150la, log: { message in
-            if message.contains("10930") && message.contains("第 4 次失败") { fourthRefusal.signal() }
+            if delayedProbe {
+                print(message)
+                if message.contains("10930") && message.contains("第 4 次失败") { fourthRefusal.signal() }
+            }
         })
         defer { connection.close() }
         let started = DispatchSemaphore(value: 0)
@@ -64,7 +67,10 @@ struct TailingTests {
         DispatchQueue.global().async {
             defer { started.signal() }
             do { try connection.start() }
-            catch { startError.set(error) }
+            catch {
+                startError.set(error)
+                if delayedProbe { fourthRefusal.signal() }
+            }
         }
         func connect(_ port: UInt16) throws -> TailingSocket {
             let socket = try TailingSocket.create()
@@ -82,6 +88,7 @@ struct TailingTests {
 
         if delayedProbe {
             try expect(fourthRefusal.wait(timeout: .now() + 10) == .success, "NS150LA retried while 10930 refused connections")
+            if let error = startError.get() { throw error }
             try expect(started.wait(timeout: .now() + 0.25) == .timedOut, "the fourth refusal keeps the wake window open")
         }
         let probe = try initialProbe ?? TailingSocket.listening(localIP: address, port: 10930)
@@ -117,6 +124,7 @@ struct TailingTests {
         try expect(started.wait(timeout: .now() + 3) == .success, "NS150LA start completed")
         if let error = startError.get() { throw error }
         if delayedProbe {
+            connection.close()
             print("PASS: NS150LA negotiated after four refused wake probes")
             return
         }
@@ -185,9 +193,10 @@ struct TailingTests {
         try dimensions()
         try pxcAutoStartProbeSmoke()
         try cfmotoNegotiationSmoke()
-        try ns150laSession()
         try ns150laSession(delayedProbe: true)
         try cancelNS150LAWakeProbe()
+        // The remote-video-close case initiates teardown on a worker. Run it last among fixed-port cases.
+        try ns150laSession()
         try zeehoAE6SizeSmoke()
         try frames()
         try identity()
