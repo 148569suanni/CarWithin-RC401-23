@@ -103,9 +103,9 @@ struct TailingTests {
         try expect(try control(idle, 0x20000).command == 0x20001, "NS150LA idle push channel")
         let noticeAck = try control(main, 0x104a0, Data("{}".utf8))
         try expect(noticeAck.command == 0x104a1 && noticeAck.payload.isEmpty, "NS150LA notice must receive an empty acknowledgement")
-        try main.write(TailingProtocol.control(0x10630))
-        try expect(try control(main, 0x70000000).command == 0x70000001,
-                   "NS150LA weather query has no generic acknowledgement")
+        let weatherAck = try control(main, 0x10630)
+        try expect(weatherAck.command == 0x10631 && weatherAck.payload.isEmpty,
+                   "NS150LA retains the previously road-tested control acknowledgement")
 
         let auxiliary = try connect(10921)
         defer { auxiliary.close() }

@@ -346,11 +346,9 @@ final class PxcConnection: @unchecked Sendable {
         case Command.heartbeat:
             try reply(socket, request.command, payload: Data())
         case Command.phoneCapabilities where variant == .ns150la,
-             Command.queryStatus where variant == .ns150la:
+             Command.queryStatus where variant == .ns150la,
+             Command.queryWeather where variant == .ns150la:
             try reply(socket, request.command, payload: Data())
-        case Command.queryWeather where variant == .ns150la:
-            // This request expects a weather result. The instrument rejects command + 1.
-            break
         case Command.updateNotice where variant == .ns150la:
             // Match the instrument's empty acknowledgement without opening an update session.
             try reply(socket, request.command, payload: Data())
