@@ -11,6 +11,38 @@ import VideoToolbox
 /// 实际帧率、码率跟仪表协商结果走：码率 = 2_500_000 * fps / 25。
 /// 尺寸也不再按 16 对齐（800×386 会被压成 800×384），
 /// 改成只保证偶数（800×386 保持 800×386，1024×515 编成 1024×516）。
+struct PxcProfileOptions: Equatable {
+    /// 10930 探测与 10922 身份包体上报的包名。nil 表示沿用 CarWithin 自身包名（春风等旧 Profile）。
+    var clientPackage: String?
+    var phoneOS = "iOS"
+    var fingerprint = "carwithin"
+    /// NS125LA 的 10920 帧尾还有 8 字节毫秒时间戳，长度字段要 +8。
+    var appendsVideoTimestamp = false
+    /// 仅当请求里的 supportExtendProtocol 非 0 才回第 9 字节。
+    var conditionalExtensionFlag = false
+    /// 只有新车型（本田）才补 0x00010040 的应答；旧 Profile 保持原状，避免回归。
+    var repliesClientInfoAck = false
+    /// 本田要手机在 10922 P2C 通道主动推 0x000201D0，车机才切到镜像页并开始逐帧拉流。
+    var sendsSwitchFront = false
+    /// 仪表请求里的 encoder 只是建议值；本田实测要回 3（MediaCodec 硬编码）。
+    var encoderOverride: UInt32?
+    /// 仪表上报 wantFps=0 时使用的编码帧率。
+    var fallbackFPS = 30
+    /// 身份回包里的版本号；本田对齐官方 App 的 100。
+    var clientVersionCode: Int?
+    /// 对未命名的偶数命令统一回 cmd+1（本田车机依赖这个规则，不回会停摆）。
+    var repliesGenericControl = false
+    /// 首帧播出后再补一次 SWITCH_FRONT，部分固件要第二次才切到镜像页。
+    var resendsSwitchFrontAfterFirstFrame = false
+
+    static let standard = PxcProfileOptions()
+    static let sundiroNS125LA = PxcProfileOptions(
+        clientPackage: "com.sundirohonda.app", phoneOS: "Android", fingerprint: "1.0.0",
+        appendsVideoTimestamp: false, conditionalExtensionFlag: true, repliesClientInfoAck: true,
+        sendsSwitchFront: true, encoderOverride: 3, fallbackFPS: 24, clientVersionCode: 100,
+        repliesGenericControl: true, resendsSwitchFrontAfterFirstFrame: true)
+}
+
 struct CfmotoProfile: Equatable {
     let width: Int
     let height: Int
@@ -19,6 +51,7 @@ struct CfmotoProfile: Equatable {
     let label: String
 
     var discoversEasyConn = false
+    var options = PxcProfileOptions.standard
 
     static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
     static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
@@ -84,6 +117,7 @@ final class CfmotoOutput {
         private var cancelled = false
         private var acceptingFrames = true
         private var queued = 0
+        private var receivedFrames = 0
         private var skipping = false
         private var decoded: CVPixelBuffer?
         private var decodeError: Error?
@@ -138,7 +172,9 @@ final class CfmotoOutput {
                 let maxReconnectDuration: TimeInterval = 180
                 while active {
                     let conn = PxcConnection(localIP: localAddress, targetIP: targetAddress,
-                                             phone: phone, dashboard: profile.label, discoversEasyConn: profile.discoversEasyConn, log: onLog)
+                                             phone: phone, dashboard: profile.label,
+                                             discoversEasyConn: profile.discoversEasyConn,
+                                             options: profile.options, log: onLog)
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start()
@@ -184,13 +220,13 @@ final class CfmotoOutput {
                                     }
                                 }
                                 guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
-                                try conn.sendH264(recovered.data)
+                                try conn.sendH264(recovered.data, keyframe: recovered.isKeyframe)
                                 retryAttempt = 0; disconnectedSince = nil
                                 first = false
                                 report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                                 continue
                             }
-                            try conn.sendH264(result.data)
+                            try conn.sendH264(result.data, keyframe: result.isKeyframe)
                             retryAttempt = 0; disconnectedSince = nil
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
@@ -277,8 +313,11 @@ final class CfmotoOutput {
         }
 
         func append(_ data: Data, keyframe: Bool) {
+            var firstFrame = false
             let (accepted, needsKeyframe) = lock.withLock {
                 guard !cancelled, acceptingFrames else { return (false, false) }
+                receivedFrames += 1
+                if receivedFrames == 1 { firstFrame = true }
                 if queued >= 6 {
                     let request = !skipping
                     skipping = true
@@ -289,6 +328,7 @@ final class CfmotoOutput {
                 queued += 1
                 return (true, false)
             }
+            if firstFrame { onLog("\(profile.label) 已收到 CarPlay 视频帧（首帧 \(data.count) 字节，关键帧=\(keyframe)）") }
             if needsKeyframe { requestKeyframe() }
             guard accepted else { return }
             queue.async { [self] in
