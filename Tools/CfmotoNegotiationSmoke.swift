@@ -32,6 +32,7 @@ func cfmotoNegotiationSmoke() throws {
     let hondaProof = try hondaIdentity.sign("ns150la-fixture")
     precondition(hondaProof.count == 128)
     try hondaIdentity.verify(hondaProof, huid: "ns150la-fixture")
+    try ns150laIdentityPersistenceSmoke()
     let initial = "192.0.2.2"
     precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: "192.0.2.3") == "192.0.2.3")
     precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: nil) == nil)
@@ -42,6 +43,50 @@ func cfmotoNegotiationSmoke() throws {
         catch TailingError.protocolFailure { }
     }
     print("PASS: 春风媒体配置长度、尺寸、默认帧率、短配置、编码字段兼容与尺寸安全边界")
+}
+
+private func ns150laIdentityPersistenceSmoke() throws {
+    var keychain: Data?
+    var backup: Data?
+    func load() throws -> TailingIdentity {
+        try NS150LAIdentity.resolve(readKeychain: { keychain }, saveKeychain: { keychain = $0; return true },
+                                    readBackup: { backup }, saveBackup: { backup = $0 })
+    }
+    let first = try load()
+    let publicKey = try first.publicKey()
+    precondition(keychain != nil && keychain == backup)
+    backup = nil // Upgrade from the previous version, which only wrote Keychain.
+    let upgrade = try load()
+    let upgradePublicKey = try upgrade.publicKey()
+    precondition(upgrade.phoneID == first.phoneID && upgradePublicKey == publicKey && keychain == backup)
+    keychain = nil // Same app container, a different signing access group.
+    let recovered = try load()
+    let recoveredPublicKey = try recovered.publicKey()
+    precondition(recovered.phoneID == first.phoneID && recoveredPublicKey == publicKey && keychain == backup)
+    let firstBackup = backup
+    keychain = nil
+    let concurrent = try NS150LAIdentity.resolve(readKeychain: { keychain }, saveKeychain: { _ in
+        keychain = firstBackup
+        return false
+    }, readBackup: { backup }, saveBackup: { _ in fatalError("Existing recovery copy must not be overwritten") })
+    precondition(concurrent.phoneID == first.phoneID)
+    keychain = nil
+    backup = nil
+    let second = try load()
+    precondition(second.phoneID != first.phoneID)
+    backup = firstBackup
+    do {
+        _ = try load()
+        fatalError("Conflicting identities must not silently replace a paired identity")
+    } catch TailingError.protocolFailure { }
+    keychain = nil
+    backup = Data([0xff])
+    do {
+        _ = try load()
+        fatalError("A corrupt recovery record must not be overwritten with a fresh identity")
+    } catch TailingError.protocolFailure { }
+    precondition(keychain == nil && backup == Data([0xff]))
+    print("PASS: NS150LA first install, Keychain-only upgrade, container recovery and identity conflict protection")
 }
 
 func zeehoAE6SizeSmoke() throws {

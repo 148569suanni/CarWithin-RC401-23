@@ -160,6 +160,9 @@ final class PxcConnection: @unchecked Sendable {
             guard !targetIP.isEmpty, targetIP != localIP else { throw TailingError.protocolFailure("未找到仪表地址") }
         }
         let loaded = try identityProvider()
+        if variant == .ns150la {
+            log("\(dashboard) PXC 公钥指纹 SHA256/64=\(try NS150LAIdentity.fingerprint(loaded))")
+        }
         condition.lock(); identity = loaded; condition.unlock()
 
         var listeners: [(UInt16, TailingSocket)] = []
