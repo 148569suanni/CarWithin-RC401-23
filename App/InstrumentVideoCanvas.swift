@@ -8,6 +8,9 @@ final class InstrumentVideoCanvas {
     private var bmsOverlay: CIImage?
     private var bmsConfiguration = ANTBMSCardConfiguration()
     private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
+    private let colorSpace = CGColorSpaceCreateDeviceRGB()
+    private var bufferPool: CVPixelBufferPool?
+    private var bufferPoolSize: (width: Int, height: Int)?
     private var cachedJPEG: Data?
     private var cachedBounds: CGRect?
 
@@ -18,13 +21,15 @@ final class InstrumentVideoCanvas {
     }
 
     func jpeg(_ image: CVPixelBuffer, in bounds: CGRect, refresh: Bool) -> Data? {
-        if refresh || cachedJPEG == nil || cachedBounds != bounds {
-            cachedJPEG = compositor.jpegRepresentation(of: fittedCanvas(image, in: bounds),
-                colorSpace: CGColorSpaceCreateDeviceRGB(),
-                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.8])
-            cachedBounds = bounds
+        autoreleasepool {
+            if refresh || cachedJPEG == nil || cachedBounds != bounds {
+                cachedJPEG = compositor.jpegRepresentation(of: fittedCanvas(image, in: bounds),
+                    colorSpace: colorSpace,
+                    options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.8])
+                cachedBounds = bounds
+            }
+            return cachedJPEG
         }
-        return cachedJPEG
     }
 
     private enum CanvasError: LocalizedError {
@@ -34,15 +39,39 @@ final class InstrumentVideoCanvas {
         }
     }
 
+    private func pixelBufferPool(width: Int, height: Int) throws -> CVPixelBufferPool {
+        if let bufferPool, let size = bufferPoolSize, size.width == width, size.height == height {
+            return bufferPool
+        }
+        let poolAttributes: [CFString: Any] = [
+            kCVPixelBufferPoolMinimumBufferCountKey: 3
+        ]
+        let pixelAttributes: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: width,
+            kCVPixelBufferHeightKey: height,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
+        ]
+        var created: CVPixelBufferPool?
+        let status = CVPixelBufferPoolCreate(kCFAllocatorDefault, poolAttributes as CFDictionary,
+                                             pixelAttributes as CFDictionary, &created)
+        guard status == kCVReturnSuccess, let created else { throw CanvasError.allocation(status) }
+        bufferPool = created
+        bufferPoolSize = (width, height)
+        return created
+    }
+
     func fittedImage(_ image: CVPixelBuffer, width: Int, height: Int) throws -> CVPixelBuffer {
         if bmsOverlay == nil, CVPixelBufferGetWidth(image) == width, CVPixelBufferGetHeight(image) == height { return image }
-        var buffer: CVPixelBuffer?
-        let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
-                                         [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
-        guard status == kCVReturnSuccess, let buffer else { throw CanvasError.allocation(status) }
-        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        compositor.render(fittedCanvas(image, in: bounds), to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
-        return buffer
+        return try autoreleasepool {
+            let pool = try pixelBufferPool(width: width, height: height)
+            var buffer: CVPixelBuffer?
+            let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+            guard status == kCVReturnSuccess, let buffer else { throw CanvasError.allocation(status) }
+            let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            compositor.render(fittedCanvas(image, in: bounds), to: buffer, bounds: bounds, colorSpace: colorSpace)
+            return buffer
+        }
     }
 
     func fittedCanvas(_ image: CVPixelBuffer, in bounds: CGRect) -> CIImage {
