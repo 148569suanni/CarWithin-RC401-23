@@ -11,7 +11,7 @@ private final class Box<T>: @unchecked Sendable {
     func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
 }
 enum PxcConnection {
-    enum Variant { case standard, ns150la }
+    enum Variant { case standard, ns150la, ns125la }
 }
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
@@ -26,10 +26,10 @@ final class ThinkerRideBLE {
 }
 @main struct MotorcycleProtocolTests {
     static func main() throws {
-        try expect(MotorcycleProfile.allCases.count == 16, "profile list")
+        try expect(MotorcycleProfile.allCases.count == 17, "profile list")
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la],
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA],
                    "existing motorcycle profiles retain the standard PXC variant")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove450Rally.byteCatBLE && !MotorcycleProfile.kove800X.byteCatBLE, "BLE dialect per model")
@@ -76,6 +76,7 @@ final class ThinkerRideBLE {
         let objects = stream.append(Data("result\",\"result\":1}{\"a\":\"}\\\"\"}".utf8))
         try expect(objects.count == 2 && (objects[0]["result"] as? Int) == 1, "fragment assembly and escaped quote")
         try eryaFlow()
+        try easyConnQR()
         try socketFlow()
         try thinkerFlow()
         print("PASS motorcycle: Erya/Yunmo wire fixtures, bounds, JPEG, BLE framing, TCP negotiation, ACK backpressure, cancellation")
@@ -145,6 +146,23 @@ final class ThinkerRideBLE {
         connection.close()
         try expect(cancelled.wait(timeout: .now() + 2) == .success, "Erya cancellation wakes producer")
         try expect(done.wait(timeout: .now() + 3) == .success && peerError.get() == nil && sendError.get() == nil, "Erya TCP teardown")
+    }
+    static func easyConnQR() throws {
+        let ride = EasyConnInstrumentQR(text: "https://example.invalid/_ylqx?SSID=QJ%20Dash&PWD=demo+password&ip=192.168.0.1&action=0")
+        try expect(ride?.ssid == "QJ Dash" && ride?.password == "demo+password" && ride?.address == "192.168.0.1"
+                   && ride?.usesWiFiDirect == true, "EasyConn QR URL, literal plus and WLAN mode")
+        let wifi = EasyConnInstrumentQR(text: #"WIFI:T:WPA;S:My\;Dash;P:example\:pass;;"#)
+        try expect(wifi?.ssid == "My;Dash" && wifi?.password == "example:pass" && wifi?.usesWiFiDirect == false,
+                   "EasyConn standard Wi-Fi QR with escaped separators")
+        let open = EasyConnInstrumentQR(text: "WIFI:T:nopass;S:OpenDash;;")
+        try expect(open?.password == "", "EasyConn explicit open network")
+        let unknown = EasyConnInstrumentQR(text: "ssid=DIRECT-Dash&action=8")
+        try expect(unknown?.password == nil && unknown?.usesWiFiDirect == true, "EasyConn missing password stays unknown")
+        let moto = EasyConnInstrumentQR(text: "Wifi=Moto%20Dash#demo%23pass")
+        try expect(moto?.ssid == "Moto Dash" && moto?.password == "demo#pass", "EasyConn MotoFun QR")
+        try expect(EasyConnInstrumentQR(text: "ssid=Dash&port1=8200&port2=11113") == nil, "EasyConn does not import EYLink port pairs")
+        try expect(EasyConnInstrumentQR(text: "ssid=Dash&ip=8.8.8.8") == nil, "EasyConn rejects nonlocal target address")
+        try expect(EasyConnInstrumentQR(text: "https://example.invalid/download?name=App") == nil, "EasyConn rejects unrelated URL")
     }
     static func thinkerFlow() throws {
         let connection = ThinkerRideConnection(profile: .kove450Rally, log: { _ in })

@@ -44,3 +44,82 @@ final class EasyConnDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDe
         }
     }
 }
+
+/// Offline configuration import adapted from xiaoA0v0's EasyConn QR formats in CarWithin #92.
+struct EasyConnInstrumentQR {
+    let ssid: String
+    let password: String?
+    let address: String?
+    let usesWiFiDirect: Bool
+
+    init?(text: String) {
+        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, raw.utf8.count <= 4096 else { return nil }
+        let fields: [String: String]
+        if raw.prefix(5).uppercased() == "WIFI:" {
+            fields = Self.wifiFields(raw.dropFirst(5))
+        } else if let marker = raw.range(of: "Wifi=", options: .caseInsensitive),
+                  let separator = raw[marker.upperBound...].firstIndex(of: "#") {
+            let name = String(raw[marker.upperBound..<separator])
+            let password = String(raw[raw.index(after: separator)...].prefix { $0 != "&" })
+            guard let name = name.removingPercentEncoding, let password = password.removingPercentEncoding else { return nil }
+            fields = ["ssid": name, "pwd": password]
+        } else {
+            let query = raw.firstIndex(of: "?").map { raw[raw.index(after: $0)...] } ?? raw[...]
+            var parsed: [String: String] = [:]
+            for field in query.prefix(while: { $0 != "#" }).split(separator: "&") {
+                let pair = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                guard pair.count == 2 else { continue }
+                guard let key = String(pair[0]).removingPercentEncoding,
+                      let value = String(pair[1]).removingPercentEncoding else { return nil }
+                parsed[key.lowercased()] = value
+            }
+            fields = parsed
+        }
+
+        let isRide = raw.range(of: "_ylqx", options: .caseInsensitive) != nil
+        let allowsDeviceName = isRide || raw.range(of: "_sdk", options: .caseInsensitive) != nil
+        guard fields["port1"] == nil, fields["port2"] == nil,
+              let ssid = fields["ssid"] ?? (allowsDeviceName ? fields["name"] ?? fields["device"] : nil),
+              !ssid.isEmpty, ssid.utf8.count <= 32, !ssid.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+        let security = (fields["auth"] ?? "").lowercased()
+        let password = fields["pwd"] ?? fields["password"] ?? fields["pass"]
+        guard password.map({ $0.utf8.count <= 63 && !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }) ?? true else { return nil }
+        let address = (fields["ip"] ?? fields["host"]).flatMap { $0.isEmpty ? nil : $0 }
+        if let address {
+            var parsed = in_addr()
+            guard inet_pton(AF_INET, address, &parsed) == 1 else { return nil }
+            let ip = UInt32(bigEndian: parsed.s_addr)
+            let isPrivate = ip >> 24 == 10 || ip >> 20 == 0xac1 || ip >> 16 == 0xc0a8
+            guard isPrivate, ip & 255 != 0, ip & 255 != 255 else { return nil }
+        }
+        let action = fields["action"].flatMap(Int.init) ?? 0
+        self.ssid = ssid
+        self.password = security == "nopass" || security == "open" ? "" : password
+        self.address = address
+        usesWiFiDirect = ssid.uppercased().hasPrefix("DIRECT-") || (action & 8 != 0 && action & 3 == 0) || (isRide && action == 0)
+    }
+
+    private static func wifiFields(_ payload: Substring) -> [String: String] {
+        var fields: [String: String] = [:]
+        var field = ""
+        var escaped = false
+        for character in payload {
+            if escaped {
+                field.append(character)
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == ";" {
+                let pair = field.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                if pair.count == 2, let key = ["S": "ssid", "P": "pwd", "T": "auth"][pair[0].uppercased()] {
+                    fields[key] = String(pair[1])
+                }
+                field = ""
+            } else {
+                field.append(character)
+            }
+        }
+        return fields
+    }
+}
