@@ -32,6 +32,152 @@ private final class Box<Value>: @unchecked Sendable {
 
 @main
 struct TailingTests {
+    static func acceptNS150LAProbe(_ listener: TailingSocket, address: String) throws -> TailingSocket {
+        let accepted = DispatchSemaphore(value: 0)
+        let result = Box<Result<TailingSocket, Error>?>(nil)
+        DispatchQueue.global().async {
+            result.set(Result { try listener.accept(remoteIP: address) })
+            accepted.signal()
+        }
+        guard accepted.wait(timeout: .now() + 5) == .success, let outcome = result.get() else {
+            listener.close()
+            throw TestError.failed("NS150LA did not connect to the mock wake listener")
+        }
+        return try outcome.get()
+    }
+
+    static func ns150laSession(delayedProbe: Bool = false) throws {
+        let address = "127.0.0.1"
+        let initialProbe = delayedProbe ? nil : try TailingSocket.listening(localIP: address, port: 10930)
+        defer { initialProbe?.close() }
+        let identity = try NS150LAIdentity.generate()
+        let phone = TailingPhoneInfo(package: "test", versionCode: 1, model: "test", systemVersion: "test",
+                                     width: 448, height: 384, rotation: 0)
+        let fourthRefusal = DispatchSemaphore(value: 0)
+        let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150LA",
+                                       identityProvider: { identity }, variant: .ns150la, log: { message in
+            if delayedProbe {
+                print(message)
+                if message.contains("10930") && message.contains("第 4 次失败") { fourthRefusal.signal() }
+            }
+        })
+        defer { connection.close() }
+        let started = DispatchSemaphore(value: 0)
+        let startError = Box<Error?>(nil)
+        DispatchQueue.global().async {
+            defer { started.signal() }
+            do { try connection.start() }
+            catch {
+                startError.set(error)
+                if delayedProbe { fourthRefusal.signal() }
+            }
+        }
+        func connect(_ port: UInt16) throws -> TailingSocket {
+            let socket = try TailingSocket.create()
+            try socket.connect(localIP: address, remoteIP: address, port: port)
+            return socket
+        }
+        func control(_ socket: TailingSocket, _ command: UInt32, _ payload: Data = Data()) throws -> TailingProtocol.Control {
+            try socket.write(TailingProtocol.control(command, payload: payload))
+            return try TailingProtocol.readControl { try socket.readExactly($0, timeout: 2) }
+        }
+        func media(_ socket: TailingSocket, _ command: UInt16, _ payload: Data = Data()) throws -> TailingProtocol.Auxiliary {
+            try socket.write(TailingProtocol.auxiliary(command, payload: payload))
+            return try TailingProtocol.readAuxiliary { try socket.readExactly($0, timeout: 2) }
+        }
+
+        if delayedProbe {
+            try expect(fourthRefusal.wait(timeout: .now() + 10) == .success, "NS150LA retried while 10930 refused connections")
+            if let error = startError.get() { throw error }
+            try expect(started.wait(timeout: .now() + 0.25) == .timedOut, "the fourth refusal keeps the wake window open")
+        }
+        let probe = try initialProbe ?? TailingSocket.listening(localIP: address, port: 10930)
+        defer { if delayedProbe { probe.close() } }
+        let probeSocket = try acceptNS150LAProbe(probe, address: address)
+        defer { probeSocket.close() }
+        let request = try TailingProtocol.readControl { try probeSocket.readExactly($0, timeout: 2) }
+        try expect(request.command == 0x70000010, "NS150LA probe")
+        try probeSocket.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": true])))
+
+        let main = try connect(10922)
+        defer { main.close() }
+        try expect(try control(main, 0x10000).command == 0x10001, "NS150LA primary channel")
+        try expect(try control(main, 0x10010, TailingProtocol.json(["HUID": "fixture-NS150LA"])).command == 0x10011,
+                   "NS150LA client identity")
+        try expect(try control(main, 0x10690).command == 0x10691, "NS150LA link speed acknowledgement")
+        let idle = try connect(10922)
+        defer { idle.close() }
+        try expect(try control(idle, 0x20000).command == 0x20001, "NS150LA idle push channel")
+        let noticeAck = try control(main, 0x104a0, Data("{}".utf8))
+        try expect(noticeAck.command == 0x104a1 && noticeAck.payload.isEmpty, "NS150LA notice must receive an empty acknowledgement")
+        let weatherAck = try control(main, 0x10630)
+        try expect(weatherAck.command == 0x10631 && weatherAck.payload.isEmpty,
+                   "NS150LA retains the previously road-tested control acknowledgement")
+
+        let auxiliary = try connect(10921)
+        defer { auxiliary.close() }
+        try expect(try media(auxiliary, 0x10, Data([0xc0, 1, 0x80, 1])).command == 0x11, "NS150LA media configuration")
+        try expect(try media(auxiliary, 0x70).command == 0x71, "NS150LA media start")
+        let video = try connect(10920)
+        defer { video.close() }
+        try expect(try media(video, 0x70).command == 0x71, "NS150LA video start")
+        try expect(started.wait(timeout: .now() + 3) == .success, "NS150LA start completed")
+        if let error = startError.get() { throw error }
+        if delayedProbe {
+            connection.close()
+            print("PASS: NS150LA negotiated after four refused wake probes")
+            return
+        }
+
+        for _ in 0..<6 {
+            Thread.sleep(forTimeInterval: 2)
+            try expect(try control(main, 0x70000000).command == 0x70000001, "NS150LA control heartbeat during idle push")
+            try expect(try media(auxiliary, 0x40).command == 0x41, "NS150LA media heartbeat during idle push")
+        }
+        try expect(try control(idle, 0x70000000).command == 0x70000001, "NS150LA push connection remains open after header timeout")
+        let pull = try TailingProtocol.auxiliary(0x72)
+        try video.write(pull + pull)
+        // The heartbeat confirms the connection has already processed both pulls.
+        try expect(try media(video, 0x40).command == 0x41, "NS150LA video heartbeat after two pulls")
+        for _ in 0..<2 {
+            try connection.waitForH264Request()
+            try connection.sendEmptyFrame()
+            try expect(try video.readExactly(4, timeout: 2) == Data(repeating: 0, count: 4), "each NS150LA pull receives a frame length")
+        }
+        video.close()
+        do {
+            try connection.waitForH264Request()
+            throw TestError.failed("NS150LA retained a closed video socket")
+        } catch TailingError.closed { }
+        print("PASS: NS150LA empty notice acknowledgement, idle PXC channel and video disconnect")
+    }
+
+    static func cancelNS150LAWakeProbe() throws {
+        let address = "127.0.0.1"
+        let probe = try TailingSocket.listening(localIP: address, port: 10930)
+        defer { probe.close() }
+        let identity = try NS150LAIdentity.generate()
+        let phone = TailingPhoneInfo(package: "test", versionCode: 1, model: "test", systemVersion: "test",
+                                     width: 448, height: 384, rotation: 0)
+        let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150LA",
+                                       identityProvider: { identity }, variant: .ns150la, log: { _ in })
+        defer { connection.close() }
+        let finished = DispatchSemaphore(value: 0)
+        let didClose = Box(false)
+        DispatchQueue.global().async {
+            defer { finished.signal() }
+            do { try connection.start() }
+            catch TailingError.closed { didClose.set(true) }
+            catch { }
+        }
+        let instrument = try acceptNS150LAProbe(probe, address: address)
+        defer { instrument.close() }
+        _ = try TailingProtocol.readControl { try instrument.readExactly($0, timeout: 2) }
+        connection.close()
+        try expect(finished.wait(timeout: .now() + 1) == .success && didClose.get(), "closing NS150LA interrupts an in-flight wake probe")
+        print("PASS: NS150LA wake cancellation")
+    }
+
     static func main() throws {
         for message in [TailingError.timeout("TCP8200").localizedDescription,
                         TailingError.protocolFailure("Yunmo").localizedDescription,
@@ -47,6 +193,10 @@ struct TailingTests {
         try dimensions()
         try pxcAutoStartProbeSmoke()
         try cfmotoNegotiationSmoke()
+        try ns150laSession(delayedProbe: true)
+        try cancelNS150LAWakeProbe()
+        // The remote-video-close case initiates teardown on a worker. Run it last among fixed-port cases.
+        try ns150laSession()
         try zeehoAE6SizeSmoke()
         try frames()
         try identity()

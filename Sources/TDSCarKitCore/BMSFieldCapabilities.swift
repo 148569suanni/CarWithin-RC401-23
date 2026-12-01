@@ -29,6 +29,13 @@ public struct BMSFieldCapabilities: Equatable {
         }
         if reading.maximumTemperature != nil { fields.insert(.temperature) }
         if reading.reportedCellDelta != nil || reading.cells.compactMap({ $0 }).count >= 2 { fields.insert(.cellDelta) }
+        // Capacity is only reported when the protocol supplies both values;
+        // otherwise the card shows --/--Ah instead of a misleading zero.
+        // 只有协议同时提供总容量和剩余容量时才认为该字段可用，
+        // 否则卡片显示 --/--Ah，不会把缺失值当成 0。
+        if reading.available.contains("capacity"), reading.available.contains("remaining") {
+            fields.insert(.capacitySummary)
+        }
         return fields
     }
     public mutating func observe(_ reading: ANTBMSReading) {
@@ -47,8 +54,8 @@ public struct BMSFieldCapabilities: Equatable {
     private static func excluded(family: BMSFamily, variant: String?) -> Set<Field> {
         switch family {
         case .xiaoha: return Set(Field.allCases).subtracting([.charge])
-        case .jikong where variant == "JK04": return [.charge, .current, .power, .temperature, .capacity, .remaining]
-        case .yanyang where variant == "旧 A": return [.charge, .current, .power, .capacity, .remaining]
+        case .jikong where variant == "JK04": return [.charge, .current, .power, .temperature, .capacity, .remaining, .capacitySummary]
+        case .yanyang where variant == "旧 A": return [.charge, .current, .power, .capacity, .remaining, .capacitySummary]
         default: return []
         }
     }

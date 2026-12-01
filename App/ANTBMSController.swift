@@ -215,7 +215,7 @@ final class ANTBMSController: NSObject {
         bmsStatus.text = bmsEnabledSwitch.isOn ? bmsClient.status : "BMS 显示已关闭"
         bmsLiveSummary.update(reading, visibleFields: bmsClient.selectedFamily == .xiaoha ? [.charge] : nil)
         if let reading {
-            let card = ANTBMSCardConfiguration.Field.allCases.map { $0.title + " " + $0.text(reading) }.joined(separator: " · ")
+            let card = ANTBMSCardConfiguration().fields.map { $0.title + " " + $0.text(reading) }.joined(separator: " · ")
             let temperature = reading.maximumTemperature.map { String(format: "%.0f°C", $0) } ?? "--"
             let mos = reading.mosTemperature.map { String(format: "%.0f°C", $0) } ?? "--"
             let capacity = reading.available.contains("capacity") ? String(format: "%.2f Ah", reading.capacityAh) : "--"
@@ -471,8 +471,8 @@ final class ANTBMSController: NSObject {
                 .action("精简：电量、总压、压差", icon: ("minus.circle", .systemBlue)) { [unowned self] in
                     self.applyBMSCardPreset(ANTBMSCardConfiguration.compactFields)
                 },
-                .action("完整：显示全部八项", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
-                    self.applyBMSCardPreset(ANTBMSCardConfiguration.Field.allCases)
+                .action("完整：显示八项独立数据", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
+                    self.applyBMSCardPreset(ANTBMSCardConfiguration.Field.allCases.filter { $0 != .capacitySummary })
                 }
             ]))
             let fields = ANTBMSCardConfiguration.Field.allCases.compactMap { field -> SettingsRow? in

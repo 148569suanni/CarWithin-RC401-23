@@ -1,6 +1,873 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "九号蓝牙自动唤醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninebot Bluetooth auto-wake"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "九号蓝牙自动唤醒"
+          }
+        }
+      }
+    },
+    "切回九号出行可能覆盖活动密钥，届时可按提示重新配对。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Using the Ninebot app may replace the active key. Follow the prompts to pair again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切回九号出行可能覆盖活动密钥，届时可按提示重新配对。"
+          }
+        }
+      }
+    },
+    "投屏运行中 · 停止后可修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casting Active · Stop to Edit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "投屏运行中 · 停止后可修改"
+          }
+        }
+      }
+    },
+    "请短按一下车上的 P 键确认": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press the vehicle’s P button to confirm"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请短按一下车上的 P 键确认"
+          }
+        }
+      }
+    },
+    "蓝牙已连接 · 等待建立配对": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · Ready to start pairing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙已连接 · 等待建立配对"
+          }
+        }
+      }
+    },
+    "正在搜索附近的九号车辆": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching for nearby Ninebot vehicles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在搜索附近的九号车辆"
+          }
+        }
+      }
+    },
+    "正在与车辆建立蓝牙握手": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Establishing Bluetooth handshake"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在与车辆建立蓝牙握手"
+          }
+        }
+      }
+    },
+    "等待车机就绪（约 5–8 秒）· 先别按 P 键": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for vehicle (5–8 s) · Don’t press P yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待车机就绪（约 5–8 秒）· 先别按 P 键"
+          }
+        }
+      }
+    },
+    "正在验证本机配对密钥": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying local pairing key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在验证本机配对密钥"
+          }
+        }
+      }
+    },
+    "正在自动重连车辆": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting to vehicle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在自动重连车辆"
+          }
+        }
+      }
+    },
+    "正在开启仪表导航": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting dashboard navigation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在开启仪表导航"
+          }
+        }
+      }
+    },
+    "仪表导航已开启": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dashboard navigation active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表导航已开启"
+          }
+        }
+      }
+    },
+    "正在停止仪表导航": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping dashboard navigation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在停止仪表导航"
+          }
+        }
+      }
+    },
+    "蓝牙暂不可用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙暂不可用"
+          }
+        }
+      }
+    },
+    "连接或认证未完成": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection or authentication failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接或认证未完成"
+          }
+        }
+      }
+    },
+    "自动连接 · 蓝牙广播 v{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Connect · BLE v{1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动连接 · 蓝牙广播 v{1}"
+          }
+        }
+      }
+    },
+    "暂未选择自动连接车辆": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No vehicle selected for auto-connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂未选择自动连接车辆"
+          }
+        }
+      }
+    },
+    "删除后需要重新扫描并按 P 键配对。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You will need to scan and press the P button to pair again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除后需要重新扫描并按 P 键配对。"
+          }
+        }
+      }
+    },
+    "已锁定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已锁定"
+          }
+        }
+      }
+    },
+    "清除残留配对密钥并重配": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Stale Key & Re-pair"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除残留配对密钥并重配"
+          }
+        }
+      }
+    },
+    "暂无已配对车辆": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Paired Vehicles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无已配对车辆"
+          }
+        }
+      }
+    },
+    "在下方扫描并选择车辆完成首次配对": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan below and choose your vehicle to pair"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在下方扫描并选择车辆完成首次配对"
+          }
+        }
+      }
+    },
+    "已启用自动连接 · 蓝牙广播 v{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Connect Enabled · BLE v{1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用自动连接 · 蓝牙广播 v{1}"
+          }
+        }
+      }
+    },
+    "蓝牙广播 v{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BLE v{1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙广播 v{1}"
+          }
+        }
+      }
+    },
+    "启动投屏时不自动连接车辆蓝牙": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will not connect to a vehicle when casting starts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动投屏时不自动连接车辆蓝牙"
+          }
+        }
+      }
+    },
+    "一键重新配对（按 P 键）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-Tap Re-pair (Press P Button)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一键重新配对（按 P 键）"
+          }
+        }
+      }
+    },
+    "重新配对 {1}，无需删除重扫": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-pair {1} without deleting or rescanning"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新配对 {1}，无需删除重扫"
+          }
+        }
+      }
+    },
+    "轻点切换自动连接车辆，左滑可删除记录。切回九号出行连过蓝牙导致认证失败时，可直接点「一键重新配对（按 P 键）」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to switch auto-connect vehicle, or swipe left to delete. If authentication fails after using the Ninebot app, tap “One-Tap Re-pair (Press P Button)”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点切换自动连接车辆，左滑可删除记录。切回九号出行连过蓝牙导致认证失败时，可直接点「一键重新配对（按 P 键）」。"
+          }
+        }
+      }
+    },
+    "轻点选择启动投屏时自动连接的车辆，左滑可删除记录。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to choose a vehicle for auto-connect when casting starts, or swipe left to delete."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点选择启动投屏时自动连接的车辆，左滑可删除记录。"
+          }
+        }
+      }
+    },
+    "正在搜索附近九号车辆…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching for nearby Ninebot vehicles…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在搜索附近九号车辆…"
+          }
+        }
+      }
+    },
+    "暂未发现附近车辆，请确保车辆已通电并靠近车头。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No vehicles found yet. Power on the vehicle and stay near the dashboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂未发现附近车辆，请确保车辆已通电并靠近车头。"
+          }
+        }
+      }
+    },
+    "连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接"
+          }
+        }
+      }
+    },
+    "配对前请确保车辆已通电，且未在系统蓝牙或「九号出行」中保持连接。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make sure the vehicle is powered on and disconnected from system Bluetooth and the Ninebot app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对前请确保车辆已通电，且未在系统蓝牙或「九号出行」中保持连接。"
+          }
+        }
+      }
+    },
+    "1. 扫描并连接车辆": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Scan & Connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 扫描并连接车辆"
+          }
+        }
+      }
+    },
+    "给车辆通电并靠近车头，点击「扫描附近车辆」后点选自己的车辆。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Power on your vehicle, stay close to the dashboard, tap “Scan Nearby Vehicles”, and select it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给车辆通电并靠近车头，点击「扫描附近车辆」后点选自己的车辆。"
+          }
+        }
+      }
+    },
+    "2. 等待就绪再按 P 键": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. Wait Before Pressing P"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 等待就绪再按 P 键"
+          }
+        }
+      }
+    },
+    "发起配对后请等待约 5–8 秒，待提示「车机已就绪」并震动后再短按车上的 P 键。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait about 5–8 seconds after starting pairing until prompted and haptic feedback triggers, then press the vehicle’s P button."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发起配对后请等待约 5–8 秒，待提示「车机已就绪」并震动后再短按车上的 P 键。"
+          }
+        }
+      }
+    },
+    "3. 选中自动连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. Select for Auto-Connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 选中自动连接"
+          }
+        }
+      }
+    },
+    "配对完成后在「已配对车辆」勾选车辆，启动投屏时会自动开启仪表导航。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select your vehicle under Paired Vehicles to automatically start dashboard navigation when casting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对完成后在「已配对车辆」勾选车辆，启动投屏时会自动开启仪表导航。"
+          }
+        }
+      }
+    },
+    "配对步骤": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing Steps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对步骤"
+          }
+        }
+      }
+    },
+    "暂无九号蓝牙日志。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Ninebot Bluetooth logs yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无九号蓝牙日志。"
+          }
+        }
+      }
+    },
+    "九号蓝牙诊断日志": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninebot Bluetooth Diagnostics Log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "九号蓝牙诊断日志"
+          }
+        }
+      }
+    },
+    "最近 80 条，不含蓝牙配对密钥或敏感载荷。同时也会写入「诊断与实验 › 日志」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 80 entries, excluding pairing keys and sensitive payloads. Also recorded in Diagnostics & Labs › Logs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 80 条，不含蓝牙配对密钥或敏感载荷。同时也会写入「诊断与实验 › 日志」。"
+          }
+        }
+      }
+    },
+    "已复制蓝牙日志": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth Logs Copied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制蓝牙日志"
+          }
+        }
+      }
+    },
+    "复制蓝牙日志": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Bluetooth Logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制蓝牙日志"
+          }
+        }
+      }
+    },
+    "清空蓝牙日志": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Bluetooth Logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空蓝牙日志"
+          }
+        }
+      }
+    },
+    "九号蓝牙日志": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninebot Bluetooth Logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "九号蓝牙日志"
+          }
+        }
+      }
+    },
+    "仪表已停止回应，4.3 寸投屏已结束。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dashboard stopped responding. The 4.3-inch video session has ended."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表已停止回应，4.3 寸投屏已结束。"
+          }
+        }
+      }
+    },
+    "仪表已回应。手机已发送画面，仪表显示状态未知。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dashboard replied. Video sent. Display unconfirmed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表已回应。手机已发送画面，仪表显示状态未知。"
+          }
+        }
+      }
+    },
+    "手机已发送 {1} 帧，丢弃 {2} 帧。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone sent {1} frames and dropped {2}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机已发送 {1} 帧，丢弃 {2} 帧。"
+          }
+        }
+      }
+    },
+    "最近一次 4.3 寸投屏记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 4.3-inch projection report"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近一次 4.3 寸投屏记录"
+          }
+        }
+      }
+    },
     "\n下次启动：{1}×{2} · {3} FPS · {4}" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8843,6 +9710,23 @@
         }
       }
     },
+    "在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi。仪表 IP 留空时使用本机网段 .1。投屏窗口为 448×384，使用 iPhone 操作 CarPlay。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings, join the instrument Wi-Fi whose name starts with DIRECT-go-SDH-. Leave its IP blank to use .1 on the current subnet. The projection area is 448×384. Use your iPhone to control CarPlay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi。仪表 IP 留空时使用本机网段 .1。投屏窗口为 448×384，使用 iPhone 操作 CarPlay。"
+          }
+        }
+      }
+    },
     "在系统设置加入 DIRECT-WJMT_ 开头的仪表 Wi-Fi，并核对 Wi-Fi 预设。IP 留空尝试本机网段 .1，失败时填写仪表实际地址。首次先前台测试；480×208 是投屏区域，仪表英寸数尚待确认。" : {
       "localizations" : {
         "en" : {
@@ -12437,6 +13321,23 @@
         }
       }
     },
+    "新大洲本田 NS150LA" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sundiro Honda NS150LA"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新大洲本田 NS150LA"
+          }
+        }
+      }
+    },
     "无极 DS800X" : {
       "localizations" : {
         "en" : {
@@ -14168,6 +15069,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本次连接已自动重启 2 次，不再重启：{1}"
+          }
+        }
+      }
+    },
+    "本田" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Honda"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本田"
           }
         }
       }
@@ -22468,6 +23386,210 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Successful projection has been reported on a Shouqu 480×208 instrument. Join its Wi-Fi on your iPhone, open the instrument connection page, then start CarPlay here. Audio stays on the iPhone or Bluetooth."
+          }
+        }
+      }
+    },
+    "只让 CarPlay 画在输出画面的一部分，其余留黑。用于只显示画面一部分的仪表或自定义仪表布局。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let CarPlay draw in part of the output frame and keep the rest black. Use this for instruments that show only part of the stream or for custom dashboard layouts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只让 CarPlay 画在输出画面的一部分，其余留黑。用于只显示画面一部分的仪表或自定义仪表布局。"
+          }
+        }
+      }
+    },
+    "CarPlay 显示区域": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay Area"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay 显示区域"
+          }
+        }
+      }
+    },
+    "全屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Screen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全屏"
+          }
+        }
+      }
+    },
+    "输出画面 {1}×{2}；CarPlay 区域 {3}×{4}，起点 ({5}, {6})。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output frame {1}×{2}; CarPlay area {3}×{4} starting at ({5}, {6})."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出画面 {1}×{2}；CarPlay 区域 {3}×{4}，起点 ({5}, {6})。"
+          }
+        }
+      }
+    },
+    "边距": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margins"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边距"
+          }
+        }
+      }
+    },
+    "按输出画面的像素计算，每种输出分别保存，下次启动 CarPlay 时生效。区域每边至少保留 320 像素。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margins are in output pixels, saved separately for each output, and apply the next time CarPlay starts. The area keeps at least 320 pixels on each side."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按输出画面的像素计算，每种输出分别保存，下次启动 CarPlay 时生效。区域每边至少保留 320 像素。"
+          }
+        }
+      }
+    },
+    "左": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左"
+          }
+        }
+      }
+    },
+    "右": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右"
+          }
+        }
+      }
+    },
+    "上": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上"
+          }
+        }
+      }
+    },
+    "下": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bottom"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下"
+          }
+        }
+      }
+    },
+    "恢复全屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Full Screen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复全屏"
+          }
+        }
+      }
+    },
+    "CarPlay 区域 {1}×{2}，输出画面 {3}×{4}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay area {1}×{2}, output frame {3}×{4}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay 区域 {1}×{2}，输出画面 {3}×{4}"
           }
         }
       }

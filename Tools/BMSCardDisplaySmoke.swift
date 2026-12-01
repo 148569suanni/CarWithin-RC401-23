@@ -51,6 +51,8 @@ struct BMSCardDisplaySmoke {
         sparse.available = []
         precondition(ANTBMSCardConfiguration.Field.charge.displayMetric(sparse).value == "--")
         precondition(ANTBMSCardConfiguration.Field.power.displayMetric(sparse).value == "--")
+        precondition(ANTBMSCardConfiguration.Field.capacitySummary.displayMetric(reading).value == "131.92/170.0")
+        precondition(ANTBMSCardConfiguration.Field.capacitySummary.displayMetric(sparse).value == "--/--")
         precondition(ANTBMSCardConfiguration.Field.capacity.displayMetric(reading).value == "170.00")
         precondition(ANTBMSCardConfiguration.Field.remaining.displayMetric(reading).value == "131.92")
         precondition(ANTBMSCardConfiguration.Field.capacity.displayMetric(sparse).value == "--")

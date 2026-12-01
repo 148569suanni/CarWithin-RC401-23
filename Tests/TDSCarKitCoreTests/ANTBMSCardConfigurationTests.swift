@@ -11,15 +11,39 @@ final class ANTBMSCardConfigurationTests: XCTestCase {
             protectionBits: protection, warningBits: 0)
     }
 
-    func testExistingUsersKeepAllSixMetricsInTwoLines() {
+    func testExistingUsersKeepAllMetricsInTwoLines() {
         let card = ANTBMSCardConfiguration()
         XCTAssertEqual(card.size, .medium)
-        XCTAssertEqual(card.lines(for: reading()), ["蚂蚁  78%  82.78V  14°C", "-12.3A  -1018W  压差 6mV"])
+        XCTAssertEqual(card.lines(for: reading()),
+                       ["蚂蚁  78%  82.78V  14°C", "-12.3A  -1018W  压差 6mV"])
     }
 
-    func testCompactCardKeepsVoltageAndSpreadOnOneLine() {
+    func testCompactCardPreservesExistingFields() {
         let card = ANTBMSCardConfiguration(savedFields: ANTBMSCardConfiguration.compactFields.map(\.rawValue))
         XCTAssertEqual(card.lines(for: reading()), ["蚂蚁  78%  82.78V  压差 6mV"])
+    }
+
+    func testLegacySixFieldPreferencesRemainUnchanged() {
+        let legacy = ANTBMSCardConfiguration(savedFields: ["charge", "voltage", "temperature",
+                                                           "current", "power", "cellDelta"])
+        XCTAssertEqual(legacy.fields, [.charge, .voltage, .temperature, .current, .power, .cellDelta])
+    }
+
+    func testCapacityFieldShowsRemainingOverTotalAndNeverFakesMissingValues() {
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(reading()), "131.92/170.0Ah")
+        var missing = reading()
+        missing.available.remove("remaining")
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(missing), "--/--Ah")
+    }
+
+    func testCapacitySummaryPreferencesSurviveAlongsideIndependentFields() {
+        let fields = ["capacitySummary", "capacity", "remaining"]
+        XCTAssertEqual(ANTBMSCardConfiguration(savedFields: fields).fields.map(\.rawValue), fields)
+        var missing = reading()
+        missing.available.remove("capacity")
+        XCTAssertFalse(BMSFieldCapabilities.fields(in: missing).contains(.capacitySummary))
+        XCTAssertTrue(BMSFieldCapabilities.fields(in: missing).contains(.remaining))
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(missing), "--/--Ah")
     }
 
     func testSavedFieldsNormalizeDuplicatesAndUnknownValues() {
