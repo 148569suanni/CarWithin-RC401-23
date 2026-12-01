@@ -2,17 +2,6 @@ import Foundation
 import CoreImage
 import VideoToolbox
 
-private struct Failure: Error { let message: String }
-private func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) throws {
-    if try !condition() { throw Failure(message: message) }
-}
-private final class Box<T>: @unchecked Sendable {
-    let lock = NSLock(); var value: T
-    init(_ value: T) { self.value = value }
-    func get() -> T { lock.lock(); defer { lock.unlock() }; return value }
-    func update(_ fn: (inout T) -> Void) { lock.withLock { fn(&value) } }
-    func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
-}
 enum PxcConnection { enum Variant { case standard, ns150la, ns125la } }
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
@@ -30,46 +19,6 @@ private struct Observation {
     let phase: Int
     let inset: Int
     let key: Bool
-}
-
-private final class SyntheticSource {
-    private let result: Box<Result<H264EncodedFrame, Error>?>
-    private let encoder: H264Encoder
-    private let images: [CVPixelBuffer]
-    private var index: Int64 = 0
-    init(width: Int, height: Int) throws {
-        let result = Box<Result<H264EncodedFrame, Error>?>(nil)
-        self.result = result
-        encoder = try H264Encoder(width: width, height: height, fps: 30, bitrate: 2_000_000) { result.set($0) }
-        images = try (0..<4).map { try Self.image(width, height, phase: $0) }
-    }
-    deinit { encoder.invalidate() }
-    func frame(phase: Int, key: Bool = false) throws -> H264EncodedFrame {
-        result.set(nil)
-        try encoder.encode(images[phase], presentationTime: CMTime(value: index, timescale: 30), forceKeyframe: key)
-        index += 1
-        encoder.complete()
-        guard let frame = try result.get()?.get() else { throw Failure(message: "missing synthetic input frame") }
-        return frame
-    }
-    // Red, green, blue, yellow; top/bottom AND left/right are distinguishable.
-    private static func image(_ width: Int, _ height: Int, phase: Int) throws -> CVPixelBuffer {
-        var buffer: CVPixelBuffer?
-        let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
-        guard CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attrs, &buffer) == 0,
-              let buffer else { throw Failure(message: "pixel buffer allocation") }
-        let palette: [UInt32] = [0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffff00]
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt32.self)
-        let stride = CVPixelBufferGetBytesPerRow(buffer) / 4
-        for y in 0..<height {
-            let row = base.advanced(by: y * stride), quadrant = y < height / 2 ? 0 : 2
-            row.initialize(repeating: palette[(quadrant + phase) % 4], count: width / 2)
-            row.advanced(by: width / 2).initialize(repeating: palette[(quadrant + phase + 1) % 4], count: width - width / 2)
-        }
-        return buffer
-    }
 }
 
 /// Independent receiver: collect every NAL with the same timestamp into one AU
@@ -274,7 +223,42 @@ private final class VideoPeer {
         if let error = restarted.failure.get() { throw error }
         let afterRestart = restarted.observations.get()
         try expect(afterRestart.first?.key == true && afterRestart.allSatisfy { $0.phase == 2 }, "restart starts with a fresh IDR")
-        print(String(format: "PASS media: %d decoded AUs, %d IDRs; updating quadrants, orientation/fit, static page, changed parameters, decoder/codec/overflow recovery, stop and immediate restart; %.1f FPS in the initial Mac interval",
+        try statusAfterDiscard(source)
+        print(String(format: "PASS media: %d decoded AUs, %d IDRs; updating quadrants, orientation/fit, static page, changed parameters, decoder/codec/overflow recovery, in-flight status invalidation, stop and immediate restart; %.1f FPS in the initial Mac interval",
                      peer.observations.get().count, peer.observations.get().filter(\.key).count, measured))
+    }
+
+    // Pause the sender just after its first TCP write. Invalidate the picture on the
+    // independent decode queue, then let the sender attempt to publish its old status.
+    private static func statusAfterDiscard(_ source: SyntheticSource) throws {
+        let c = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+        let v = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+        let output = MotorcycleOutput(name: "kove-status-test"), peer = VideoPeer()
+        let written = DispatchSemaphore(value: 0), allowReturn = DispatchSemaphore(value: 0)
+        let discarded = DispatchSemaphore(value: 0), allowDecode = DispatchSemaphore(value: 0)
+        let projecting = DispatchSemaphore(value: 0)
+        defer { allowReturn.signal(); allowDecode.signal(); peer.stopping.set(true); output.stop(); c.close(); v.close() }
+        DispatchQueue.global().async { peer.receive(control: c, video: v) }
+        output.start(localAddress: "127.0.0.1", targetAddress: "127.0.0.1", device: nil, profile: .kove450RRManIsland2,
+            eryaVideoPort: try v.localPort, eryaControlPort: try c.localPort,
+            onState: { if $0.contains("正在投屏") { projecting.signal() } },
+            onLog: { line in
+                if line.contains("sent AU=1 ") { written.signal(); _ = allowReturn.wait(timeout: .now() + 5) }
+            }, requestKeyframe: {
+                discarded.signal(); _ = allowDecode.wait(timeout: .now() + 5)
+            })
+        output.append(try source.frame(phase: 0, key: true).data, codec: .h264, keyframe: true)
+        try expect(written.wait(timeout: .now() + 4) == .success, "first AU reached TCP")
+        output.append(Data(), codec: .h265, keyframe: false)
+        try expect(discarded.wait(timeout: .now() + 4) == .success, "source invalidated between write and status")
+        allowReturn.signal()
+        try expect(projecting.wait(timeout: .now() + 0.4) == .timedOut, "stale send reported projecting")
+        allowDecode.signal()
+        output.append(try source.frame(phase: 1, key: true).data, codec: .h264, keyframe: true)
+        try expect(projecting.wait(timeout: .now() + 4) == .success, "fresh source may report projecting")
+        try peer.wait("fresh IDR after an in-flight stale write") { peer.observations.get().contains { $0.key && $0.phase == 1 } }
+        peer.stopping.set(true); output.stop()
+        try expect(peer.done.wait(timeout: .now() + 3) == .success, "status test closed sockets")
+        if let error = peer.failure.get() { throw error }
     }
 }

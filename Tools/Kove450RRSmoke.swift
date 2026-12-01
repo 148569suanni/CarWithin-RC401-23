@@ -140,7 +140,11 @@ struct CfmotoProfile {
                     let length = (0..<4).reduce(0) { $0 | Int(h[8 + $1]) << (8 * $1) }
                     let body = try v.readExactly(length)
                     if h[3] == 6 { periodic += 1; try expect(body == hex("80 02 60 01"), "periodic body") }
-                    else { try expect(h[3] == 0 && body[4..<8] == hex("00 00 00 01"), "one NAL payload"); nals += 1 }
+                    else {
+                        try expect(h[3] == 0 && body[4..<8] == hex("00 00 00 01"), "one NAL payload")
+                        try expect(body.uint32LE(0) == (nals < 3 ? 0xfffffff0 : 14_984), "only current AUs admitted")
+                        nals += 1
+                    }
                 }
                 count.set(periodic)
                 do { _ = try c.readExactly(1, timeout: 0.1); throw Failure.failed("unexpected control write") }
@@ -150,6 +154,8 @@ struct CfmotoProfile {
         }
         let size = try connection.start(local: "127.0.0.1", target: "127.0.0.1", videoPort: video.localPort, controlPort: control.localPort)
         try expect(size.0 == 640 && size.1 == 352, "negotiated output")
+        let stale = try connection.send(sample, milliseconds: 42, ifCurrent: { false })
+        try expect(!stale, "discarded picture cannot enter the socket writer")
         try connection.send(sample, milliseconds: 0xfffffff0)
         Thread.sleep(forTimeInterval: 15) // exceed the old JPEG 12s ACK watchdog
         try connection.checkHealth()

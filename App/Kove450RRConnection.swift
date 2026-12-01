@@ -146,11 +146,14 @@ final class Kove450RRConnection: @unchecked Sendable {
         if closed { throw TailingError.closed }
     }
 
-    func send(_ annexB: Data, milliseconds: UInt32) throws {
+    @discardableResult
+    func send(_ annexB: Data, milliseconds: UInt32, ifCurrent: () -> Bool = { true }) throws -> Bool {
         try checkHealth()
         condition.lock(); let socket = video, ready = parameters != nil; condition.unlock()
         guard ready, let socket else { throw TailingError.protocolFailure("450RR 尚未协商完成") }
         let packet = try Kove450RRProtocol.video(annexB, milliseconds: milliseconds)
+        // Once admitted to the socket writer an AU can already be in flight.
+        guard ifCurrent() else { return false }
         do { try socket.write(packet.wire, timeout: 3) }
         catch { fail(error, channel: "send"); throw error }
         condition.lock()
@@ -162,6 +165,7 @@ final class Kove450RRConnection: @unchecked Sendable {
             let rate = elapsed > 0 ? Double(count - 1) / elapsed : 0
             log("KOVE450RR sent AU=\(count) bytes=\(annexB.count) nals=\(packet.types) tsMs=\(milliseconds) avgFPS=\(String(format: "%.1f", rate))")
         }
+        return true
     }
 
     private func fail(_ error: Error, channel: String) {

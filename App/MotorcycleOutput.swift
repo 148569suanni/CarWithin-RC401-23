@@ -74,6 +74,9 @@ final class MotorcycleOutput {
         private var lastKeyframe = -Double.infinity
         private var lastCodecFailure = -Double.infinity
         private var status = ""
+        // Protected by lock; only the KOVE path attaches this revision to encoded frames.
+        private var pictureRevision: UInt64 = 0
+        private var statusRevision: UInt64?
 
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, device: UUID?,
              profile: MotorcycleProfile, eryaVideoPort: UInt16, eryaControlPort: UInt16, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
@@ -139,8 +142,10 @@ final class MotorcycleOutput {
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")
                             continue
                         }
+                        var revision: UInt64?
                         let result = queue.sync { () -> H264EncodedFrame? in
                             guard active, let image = latest else { return nil }
+                            if kove450RR != nil { revision = lock.withLock { pictureRevision } }
                             return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
                         }
                         guard let result else {
@@ -165,9 +170,15 @@ final class MotorcycleOutput {
                             continue
                         }
                         try thinker?.send(result.data)
-                        try sendKove(result)
+                        if let revision, let kove450RR {
+                            let ms = CMTimeConvertScale(result.presentationTime, timescale: 1000, method: .roundTowardZero).value
+                            let sent = try kove450RR.send(result.data, milliseconds: UInt32(truncatingIfNeeded: ms)) {
+                                lock.withLock { !cancelled && pictureRevision == revision }
+                            }
+                            guard sent else { continue }
+                        }
                         first = false
-                        report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
+                        report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264", revision: revision)
                     }
                 } catch {
                     if active {
@@ -205,13 +216,10 @@ final class MotorcycleOutput {
         private func discardKovePicture() {
             guard kove450RR != nil else { return }
             latest = nil; lastKeyframe = -.infinity
-            lock.withLock { decoded = nil; decodeError = nil; encoded = nil }
-        }
-
-        private func sendKove(_ frame: H264EncodedFrame) throws {
-            guard let kove450RR else { return }
-            let ms = CMTimeConvertScale(frame.presentationTime, timescale: 1000, method: .roundTowardZero).value
-            try kove450RR.send(frame.data, milliseconds: UInt32(truncatingIfNeeded: ms))
+            lock.withLock {
+                pictureRevision &+= 1
+                decoded = nil; decodeError = nil; encoded = nil
+            }
         }
 
         func append(_ data: Data, keyframe: Bool) {
@@ -367,15 +375,19 @@ final class MotorcycleOutput {
             lastCodecFailure = now
         }
 
-        private func report(_ message: String) {
+        private func report(_ message: String, revision: UInt64? = nil) {
             let changed = lock.withLock {
-                guard !cancelled, message != status else { return false }
-                status = message
+                guard !cancelled, revision == nil || revision == pictureRevision,
+                      message != status || revision != statusRevision else { return false }
+                status = message; statusRevision = revision
                 return true
             }
             guard changed else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.lock.withLock({ !self.cancelled && self.status == message }) else { return }
+                guard let self, self.lock.withLock({
+                    !self.cancelled && self.status == message && self.statusRevision == revision &&
+                        (revision == nil || revision == self.pictureRevision)
+                }) else { return }
                 self.onState(message)
             }
         }
