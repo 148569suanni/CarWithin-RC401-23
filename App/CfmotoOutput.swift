@@ -141,7 +141,7 @@ final class CfmotoOutput {
                     profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
                 while active {
                     var attemptAddress = localAddress
-                    if profile.pxcVariant == .ns150la, let since = disconnectedSince {
+                    if profile.pxcVariant.usesWakeProbe, let since = disconnectedSince {
                         if reconnectExpired(since: since) { break }
                         guard let current = PxcConnection.ns150laRetryAddress(
                             initial: localAddress, current: ReceiverConfiguration.wifiIPv4Address()) else {
@@ -176,19 +176,37 @@ final class CfmotoOutput {
                         report("仪表已连接，等待 CarPlay 画面…")
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
-                        let respondsToEveryPull = profile.pxcVariant == .ns150la
+                        let respondsToEveryPull = profile.pxcVariant.respondsToEveryPull
+                        let waivablePullDelay = profile.pxcVariant == .ns150gx25
+                        let interval = 1.0 / Double(effectiveFps)
                         while active {
                             try conn.checkHealth()
                             if respondsToEveryPull { try conn.waitForH264Request() }
                             let ready = queue.sync { latest != nil }
-                            let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
-                            if !ready || remaining > 0 {
-                                if respondsToEveryPull { try conn.sendEmptyFrame() }
-                                else { Thread.sleep(forTimeInterval: ready ? min(remaining, 0.04) : 0.05) }
-                                continue
+                            if waivablePullDelay {
+                                if !ready {
+                                    try conn.sendEmptyFrame()
+                                    continue
+                                }
+                                while active {
+                                    try conn.checkHealth()
+                                    let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
+                                    if remaining <= 0 { break }
+                                    Thread.sleep(forTimeInterval: min(remaining, 0.02))
+                                }
+                                guard active else { break }
+                                let now = ProcessInfo.processInfo.systemUptime
+                                nextFrame = (now - nextFrame > interval) ? (now + interval) : (nextFrame + interval)
+                            } else {
+                                let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
+                                if !ready || remaining > 0 {
+                                    if respondsToEveryPull { try conn.sendEmptyFrame() }
+                                    else { Thread.sleep(forTimeInterval: ready ? min(remaining, 0.04) : 0.05) }
+                                    continue
+                                }
+                                if !respondsToEveryPull { try conn.waitForH264Request() }
+                                nextFrame = ProcessInfo.processInfo.systemUptime + interval
                             }
-                            if !respondsToEveryPull { try conn.waitForH264Request() }
-                            nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(effectiveFps)
                             guard active else { break }
                             let result = queue.sync { () -> H264EncodedFrame? in
                                 guard active, let image = latest else { return nil }
@@ -220,7 +238,7 @@ final class CfmotoOutput {
                         }
                     } catch {
                         if active {
-                            if profile.discoversEasyConn && profile.pxcVariant != .ns150la {
+                            if profile.discoversEasyConn && !profile.pxcVariant.respondsToEveryPull {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
                             }
