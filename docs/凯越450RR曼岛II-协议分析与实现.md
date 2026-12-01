@@ -37,6 +37,14 @@
 - 上游车型编号 0–31 保留，新增预设使用 32。test1 曾使用 28，与上游张雪 500RR（25款）相同。缺少可靠的旧包标记，升级后请手动重新选择。地址和端口按车型字符串键保存。
 - 通用「凯越仪表（实验）」继续使用 Erya JPEG 420、功能码 0x07 和应用层 ACK。新预设只连接投屏的两个端口，控制口只读。版本查询、OTA 和车把指令均不属于此预设。
 
+### iPhone 视频源重连
+
+iPhone 发给 CarWithin 的屏幕流由 RTSP `SETUP` 类型 110 协商。视频密钥使用配对会话秘密和 `streamConnectionID` 派生，接收端每成功认证一个加密画面记录就推进一次计数器。项目引用的 PlayPort 实现每个屏幕监听器只接受一个 TCP 连接。现有仪表抓包记录的是 CarWithin 向仪表发送画面的另一段连接，无法据此判断 iPhone 在旧端口重接时会从哪个计数继续。[PlayPort 屏幕监听与帧计数](https://github.com/youcci/playport/blob/9a0882dd0ffe48e467b59d58b12d81391df55ade/protocol/src/main/java/com/shilapi/xcertplay/airplay/ScreenStream.kt#L31-L99)
+
+CarWithin 会区分完整记录边界的 EOF、记录中途的 EOF、认证或解析失败以及 TCP 错误。这些终止情况都关闭该视频监听器。继续投屏需要带新 ID 的视频 SETUP。存活流的重复 SETUP 可返回现有端口。每条 TCP 单独等待参数集和首个 IDR／IRAP，配置包和普通预测帧都会继续等待。关键帧请求发往 iPhone 的加密事件通道。该通道的密钥仅由配对验证派生，关闭后恢复事件命令需建立新的已验证控制会话。[PlayPort 事件通道](https://github.com/youcci/playport/blob/9a0882dd0ffe48e467b59d58b12d81391df55ade/protocol/src/main/java/com/shilapi/xcertplay/airplay/AirPlaySession.kt#L604-L660)
+
+上述恢复规则作用于共享的 CarPlay 输入。凯越 450RR 额外在视频包交给 TCP 写入前、提交投屏状态时检查画面是否仍有效。进入写入的包可能到达仪表。最后一帧是否清除由仪表决定。
+
 ## 离线复核
 
 ```sh
