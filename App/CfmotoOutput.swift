@@ -19,6 +19,7 @@ struct CfmotoProfile: Equatable {
     let label: String
 
     var discoversEasyConn = false
+    var pxcVariant: PxcConnection.Variant = .standard
 
     static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
     static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
@@ -84,6 +85,7 @@ final class CfmotoOutput {
         private var cancelled = false
         private var acceptingFrames = true
         private var queued = 0
+        private var receivedFrames = 0
         private var skipping = false
         private var decoded: CVPixelBuffer?
         private var decodeError: Error?
@@ -135,10 +137,25 @@ final class CfmotoOutput {
                 var retryAttempt = 0
                 let retryDelays = [1.5, 3.0, 5.0]
                 var disconnectedSince: TimeInterval?
-                let maxReconnectDuration: TimeInterval = 180
+                let identityProvider: () throws -> TailingIdentity =
+                    profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
                 while active {
-                    let conn = PxcConnection(localIP: localAddress, targetIP: targetAddress,
-                                             phone: phone, dashboard: profile.label, discoversEasyConn: profile.discoversEasyConn, log: onLog)
+                    var attemptAddress = localAddress
+                    if profile.pxcVariant == .ns150la, let since = disconnectedSince {
+                        if reconnectExpired(since: since) { break }
+                        guard let current = PxcConnection.ns150laRetryAddress(
+                            initial: localAddress, current: ReceiverConfiguration.wifiIPv4Address()) else {
+                            report("等待重新连接仪表 Wi-Fi…")
+                            sleepWhileActive(retryDelays[0])
+                            continue
+                        }
+                        attemptAddress = current
+                    }
+                    let conn = PxcConnection(localIP: attemptAddress, targetIP: targetAddress,
+                                             phone: phone, dashboard: profile.label,
+                                             identityProvider: identityProvider,
+                                             discoversEasyConn: profile.discoversEasyConn,
+                                             variant: profile.pxcVariant, log: onLog)
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start()
@@ -159,13 +176,18 @@ final class CfmotoOutput {
                         report("仪表已连接，等待 CarPlay 画面…")
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
+                        let respondsToEveryPull = profile.pxcVariant == .ns150la
                         while active {
                             try conn.checkHealth()
+                            if respondsToEveryPull { try conn.waitForH264Request() }
                             let ready = queue.sync { latest != nil }
-                            if !ready { Thread.sleep(forTimeInterval: 0.05); continue }
                             let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
-                            if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
-                            try conn.waitForH264Request()
+                            if !ready || remaining > 0 {
+                                if respondsToEveryPull { try conn.sendEmptyFrame() }
+                                else { Thread.sleep(forTimeInterval: ready ? min(remaining, 0.04) : 0.05) }
+                                continue
+                            }
+                            if !respondsToEveryPull { try conn.waitForH264Request() }
                             nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(effectiveFps)
                             guard active else { break }
                             let result = queue.sync { () -> H264EncodedFrame? in
@@ -173,6 +195,7 @@ final class CfmotoOutput {
                                 return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
                             }
                             guard let result else {
+                                if respondsToEveryPull { try conn.sendEmptyFrame(); continue }
                                 // 仪表已经拉帧，这里保留请求，最多等 3 秒以容忍锁屏重建期间的编码恢复与关键帧到达。
                                 var recovered: H264EncodedFrame?
                                 for _ in 0..<60 where active && recovered == nil {
@@ -184,39 +207,32 @@ final class CfmotoOutput {
                                     }
                                 }
                                 guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
-                                try conn.sendH264(recovered.data)
+                                try conn.sendH264(recovered.data, keyframe: recovered.isKeyframe)
                                 retryAttempt = 0; disconnectedSince = nil
                                 first = false
                                 report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                                 continue
                             }
-                            try conn.sendH264(result.data)
+                            try conn.sendH264(result.data, keyframe: result.isKeyframe)
                             retryAttempt = 0; disconnectedSince = nil
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                         }
                     } catch {
                         if active {
-                            if profile.discoversEasyConn {
+                            if profile.discoversEasyConn && profile.pxcVariant != .ns150la {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
                             }
                             let now = ProcessInfo.processInfo.systemUptime
                             if disconnectedSince == nil { disconnectedSince = now }
-                            if let since = disconnectedSince, now - since >= maxReconnectDuration {
-                                onLog("\(profile.label)连续 3 分钟无法连接仪表，已自动停止以节省后台资源")
-                                report("\(profile.label)持续连接失败，已自动停止")
-                                clearConnection(conn)
-                                conn.close()
-                                onGiveUp?()
-                                break
-                            }
+                            clearConnection(conn)
+                            conn.close()
+                            if let since = disconnectedSince, reconnectExpired(since: since, now: now) { break }
                             let delay = retryDelays[min(retryAttempt, retryDelays.count - 1)]
                             retryAttempt += 1
                             onLog("\(profile.label)输出中断（\(error.localizedDescription)），\(String(format: "%.1f", delay)) 秒后自动重连（第 \(retryAttempt) 次）")
                             report("\(profile.label)断开，正在重连…")
-                            clearConnection(conn)
-                            conn.close()
                             sleepWhileActive(delay)
                             continue
                         }
@@ -230,6 +246,14 @@ final class CfmotoOutput {
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
+
+        private func reconnectExpired(since: TimeInterval, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+            guard now - since >= 180 else { return false }
+            onLog("\(profile.label)连续 3 分钟无法连接仪表，已自动停止以节省后台资源")
+            report("\(profile.label)持续连接失败，已自动停止")
+            onGiveUp?()
+            return true
+        }
 
         private func installConnection(_ next: PxcConnection) -> Bool {
             let previous: PxcConnection? = lock.withLock {
@@ -277,8 +301,11 @@ final class CfmotoOutput {
         }
 
         func append(_ data: Data, keyframe: Bool) {
+            var firstFrame = false
             let (accepted, needsKeyframe) = lock.withLock {
                 guard !cancelled, acceptingFrames else { return (false, false) }
+                receivedFrames += 1
+                if receivedFrames == 1 { firstFrame = true }
                 if queued >= 6 {
                     let request = !skipping
                     skipping = true
@@ -289,6 +316,7 @@ final class CfmotoOutput {
                 queued += 1
                 return (true, false)
             }
+            if firstFrame { onLog("\(profile.label) 已收到 CarPlay 视频帧（首帧 \(data.count) 字节，关键帧=\(keyframe)）") }
             if needsKeyframe { requestKeyframe() }
             guard accepted else { return }
             queue.async { [self] in
@@ -350,8 +378,9 @@ final class CfmotoOutput {
                 do {
                     if encoder == nil {
                         guard now - lastCodecFailure >= 0.5 else { return nil }
+                        let level = profile.pxcVariant == .ns150la ? kVTProfileLevel_H264_Baseline_3_1 : kVTProfileLevel_H264_Baseline_AutoLevel
                         encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
-                                                  fps: effectiveFps, bitrate: effectiveBitrate) { [weak self] result in
+                                                  fps: effectiveFps, bitrate: effectiveBitrate, profileLevel: level) { [weak self] result in
                             guard let self else { return }
                             self.lock.withLock { self.encoded = result }
                         }
