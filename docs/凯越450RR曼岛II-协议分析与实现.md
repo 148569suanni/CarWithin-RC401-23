@@ -4,7 +4,7 @@
 
 ## 1. 源码基线与结论
 
-- 开发分支：`codex/kove450rr-isle-of-man2`。
+- 开发分支：`kove450rr-isle-of-man2`。
 - 最新 main 基线：`cffbf58513558f5ad3976c7497a57d0f3eab1494`。
 - v1.0.6：`59d955f499e4849d10bfd49b88d759f3fdbff78f`，iOS 版本 1.0.6、build 18。
 - 两者之间只有三个 Android/首页提交；`App/`、`Sources/`、`Tests/`、`Tools/` 无差异，尚无本车型的 H.264 分支。[固定版本比较](https://github.com/xmz28/CarWithin/compare/v1.0.6...cffbf58513558f5ad3976c7497a57d0f3eab1494)。

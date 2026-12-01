@@ -6,7 +6,7 @@
 
 - 未签名 IPA：`build/kove450rr-delivery/CarWithin-1.0.6-KOVE450RR-test1-unsigned.ipa`。
 - 包校验值及构建记录：同目录 `SHA256SUMS`、`build-manifest.json`。
-- 源码分支：`codex/kove450rr-isle-of-man2`。
+- 源码分支：`kove450rr-isle-of-man2`。
 - [协议证据、实现与待验证项](凯越450RR曼岛II-协议分析与实现.md)。
 
 测试包的 App 版本仍显示 **1.0.6（18）**，沿用上游版本字段；通过新增的“凯越 450RR 曼岛Ⅱ（实验）”预设、`KOVE450RR` 日志前缀和交付包 SHA-256 区分。它不是上游官方新版本。
