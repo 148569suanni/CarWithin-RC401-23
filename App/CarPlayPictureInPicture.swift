@@ -12,6 +12,7 @@ final class CarPlayPictureInPicture: NSObject {
     private var stopFallback: DispatchWorkItem?
     private var stopCompletions: [() -> Void] = []
     private var stopPending = false
+    private var restoreAfterStop = false
     private var waitingForReadiness = false
     private var awaitingSystemStart = false
     private var acceptsStarts = true
@@ -254,7 +255,16 @@ final class CarPlayPictureInPicture: NSObject {
         let completions = stopCompletions
         stopCompletions.removeAll()
         discardController()
+        let shouldRestore = restoreAfterStop
+        restoreAfterStop = false
+        if shouldRestore { onRestore?() }
         completions.forEach { $0() }
+        if autoWanted {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.autoWanted, !self.stopPending else { return }
+                self.setAutomatic(true)
+            }
+        }
     }
 
 }
@@ -308,7 +318,15 @@ extension CarPlayPictureInPicture: AVPictureInPictureControllerDelegate {
 
     func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
                                     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-        onRestore?()
+        guard controller === pictureInPictureController else {
+            completionHandler(false)
+            return
+        }
+        if isActive {
+            restoreAfterStop = true
+        } else {
+            onRestore?()
+        }
         completionHandler(true)
     }
 }
