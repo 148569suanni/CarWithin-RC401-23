@@ -6,15 +6,21 @@
 
 CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarPlay directly on your iPhone for navigation and music, or send the display to a head unit, tablet, computer, or another phone on the local network. A receiving browser can send touch input back to CarPlay.
 
-**Android 1.0.0** · [Download APK](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.0) · [Install, supported dashboards, and source builds](android/README.en.md)
-
 ![CarWithin connection diagram showing playback on iPhone and output to a browser, wireless CarLife, compatible dashboards, or experimental AirPlay.](docs/images/carwithin-connections-en.png)
 
 ## Download and install
 
+### iPhone / iPad
+
 - [Download from GitHub Releases](https://github.com/xmz28/CarWithin/releases/latest). The current version is **1.0.7 (build 19)**.
 - Download `CarWithin-1.0.7-unsigned.ipa` and sign and install it with an IPA sideloading tool using your own signing setup. Follow any iOS prompts for developer trust or Developer Mode.
 - The minimum installation target is iOS/iPadOS 16.0 on arm64; iOS 15 is not supported. Same-device CarPlay, audio, and background behavior still need testing on iOS 16.x hardware. CarWithin uses private iOS interfaces. Compatibility depends on the device, OS version, and signing setup, and OS updates can affect it.
+
+### Android
+
+[Download the Android 1.0.0 APK](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.0) · [Setup and supported dashboards](android/README.en.md)
+
+Android uses the phone’s CarLife integration and has its own dashboard support list. The current release was tested with OPPO Car+ and a Ninebot KZ110 5-inch dashboard.
 
 ## What’s new in 1.0.7
 
@@ -23,6 +29,7 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 - Added experimental dashboard profiles for Honda NS150LA, NS125LA ABS with the 5-inch TFT, and 2025/2026 ZXMOTO 500RR.
 - BMS cards add large-value and draggable layouts and remaining/total capacity. Added read-only Dianling support and Xiaoha battery-level broadcasts.
 - Fixed a case where Picture in Picture could not reopen after being closed.
+- Experimental dashboard QR import fills in Wi-Fi settings for supported EasyConn/PXC outputs. Join the dashboard hotspot in iOS Settings before starting CarPlay.
 
 Contributors reported successful projection on both Honda models. Long-running Ninebot black screens, ZXMOTO variants, and the new BMS devices still require hardware follow-up.
 
