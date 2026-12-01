@@ -30,7 +30,6 @@ Android uses the phone’s CarLife integration and has its own dashboard support
 - Added experimental dashboard profiles for Honda NS150LA, NS125LA ABS with the 5-inch TFT, and 2025/2026 ZXMOTO 500RR.
 - BMS cards add large-value and draggable layouts and remaining/total capacity. Added read-only Dianling support and Xiaoha battery-level broadcasts.
 - Fixed a case where Picture in Picture could not reopen after being closed.
-- Experimental dashboard QR import fills in Wi-Fi settings for supported EasyConn/PXC outputs. Join the dashboard hotspot in iOS Settings before starting CarPlay.
 
 Contributors reported successful projection on both Honda models. Long-running Ninebot black screens, ZXMOTO variants, and the new BMS devices still require hardware follow-up.
 
