@@ -9,7 +9,7 @@ struct BMSCardDisplaySmoke {
         var reading = ANTBMSReading(voltage: 82.78, current: -12.3, power: -1018, stateOfCharge: 78,
             stateOfHealth: nil, stateCode: 2, capacityAh: 170, remainingAh: 131.92,
             cells: [4.100, 4.106], temperatures: [24], mosTemperature: nil, protectionBits: 0, warningBits: 0)
-        reading.family = .dl
+        reading.family = .ant
         let directory = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath: $0, isDirectory: true) }
         if let directory { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         var classic = ANTBMSCardConfiguration()
@@ -40,9 +40,9 @@ struct BMSCardDisplaySmoke {
         print("PASS: all three scene cards render through real Core Image on Ninebot and ZEEHO canvases")
         var expanded = ANTBMSCardConfiguration(savedFields: ANTBMSCardConfiguration.Field.allCases.map(\.rawValue), styleRawValue: 1)
         let expandedImage = try require(BMSCardRenderer.render(reading, configuration: expanded))
-        precondition(expandedImage.height >= 262)
-        try save(expandedImage, "all-seven-fields", in: directory)
-        expanded.move(.capacitySummary, to: 0)
+        precondition(expandedImage.height >= 328)
+        try save(expandedImage, "all-eight-fields", in: directory)
+        expanded.move(.remaining, to: 0)
         precondition(BMSCardRenderer.render(reading, configuration: expanded) != nil)
         classic.style = .prominent
         var sparse = reading; sparse.available = []; sparse.reportedCellDelta = nil
@@ -51,12 +51,15 @@ struct BMSCardDisplaySmoke {
         sparse.available = []
         precondition(ANTBMSCardConfiguration.Field.charge.displayMetric(sparse).value == "--")
         precondition(ANTBMSCardConfiguration.Field.power.displayMetric(sparse).value == "--")
-        precondition(ANTBMSCardConfiguration.Field.capacitySummary.displayMetric(reading).value == "131.92/170.0")
-        precondition(ANTBMSCardConfiguration.Field.capacitySummary.displayMetric(sparse).value == "--/--")
-        var partial = reading; partial.available.remove("remaining")
-        precondition(ANTBMSCardConfiguration.Field.capacitySummary.displayMetric(partial).value == "--/170.0")
+        precondition(ANTBMSCardConfiguration.Field.capacity.displayMetric(reading).value == "170.00")
+        precondition(ANTBMSCardConfiguration.Field.remaining.displayMetric(reading).value == "131.92")
+        precondition(ANTBMSCardConfiguration.Field.capacity.displayMetric(sparse).value == "--")
+        precondition(ANTBMSCardConfiguration.Field.remaining.displayMetric(sparse).value == "--")
         precondition(ANTBMSCardConfiguration.Field.charge.displayMetric(reading).value == "78")
         try save(try require(BMSCardRenderer.render(sparse, configuration: classic)), "missing-fields", in: directory)
+        let legacyLoss = try require(BMSCardRenderer.render(nil, configuration: classic, status: "BMS 数据已过期"))
+        precondition(legacyLoss.height == 122)
+        classic.lossDisplay = .compact
         let compact = try require(BMSCardRenderer.render(nil, configuration: classic))
         precondition(compact.height == 64)
         try save(compact, "disconnected", in: directory)

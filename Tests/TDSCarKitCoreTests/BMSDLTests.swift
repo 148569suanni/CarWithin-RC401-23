@@ -58,13 +58,24 @@ final class BMSDLTests: XCTestCase {
                 XCTAssertEqual(try JSONDecoder().decode(BMSFamily.self, from: JSONEncoder().encode(family)), family)
             }
         }
-        XCTAssertEqual(BMSFamily.dl.rawValue, "dl")
+        let savedIDs: [(String, BMSFamily)] = [
+            ("ant", .ant), ("yanyang", .yanyang), ("jikong", .jikong), ("lanbao", .lanbao),
+            ("jbd", .jbd), ("luxing", .luxing), ("dl", .dl)
+        ]
+        for (savedID, family) in savedIDs {
+            XCTAssertEqual(BMSFamily(rawValue: savedID), family)
+            XCTAssertEqual(family.rawValue, savedID)
+            XCTAssertTrue(family.supportsGATT)
+        }
         XCTAssertEqual(BMSFamily.Category.protectionBoard.title, "保护板")
         XCTAssertEqual(BMSFamily.Category.meter.title, "电量计")
     }
     func testIdentificationRequiresNameOrFullManufacturerMarker() {
         XCTAssertEqual(BMSFamily.identify(name: "dl-bms-01"), .dl)
         XCTAssertEqual(BMSFamily.identify(name: "", manufacturerID: 0x6c64, manufacturerData: Data(hex("646c6b6a6d6b01020304050600"))), .dl)
+        let dlMarker = Data(hex("646c6b6a6d6b01020304050600"))
+        XCTAssertEqual(BMSFamily.identify(name: "ANT-Test", manufacturerID: 0x6c64, manufacturerData: dlMarker), .ant)
+        XCTAssertEqual(BMSFamily.identify(name: "", services: ["FF00"], manufacturerID: 0x6c64, manufacturerData: dlMarker), .jbd)
         XCTAssertNil(BMSFamily.identify(name: "UART", services: ["FFE0", "FFE2"]))
         XCTAssertNil(BMSFamily.identify(name: "", manufacturerID: 0x6c64))
         XCTAssertNil(BMSFamily.identify(name: "", manufacturerID: 0x6c64, manufacturerData: Data(hex("646c61626364"))))

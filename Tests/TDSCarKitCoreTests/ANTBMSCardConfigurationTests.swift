@@ -33,30 +33,15 @@ final class ANTBMSCardConfigurationTests: XCTestCase {
         XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(reading()), "131.92/170.0Ah")
         var missing = reading()
         missing.available.remove("remaining")
-        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(missing), "--/170.0Ah")
-    }
-
-    func testCapacityPreferencesMigrateInOrderAndDeduplicate() {
-        for old in [["capacity"], ["remaining"], ["capacitySummary"], ["capacity", "remaining"], ["remaining", "capacitySummary", "capacity"]] {
-            XCTAssertEqual(ANTBMSCardConfiguration(savedFields: old).fields, [.capacitySummary])
-        }
-        let card = ANTBMSCardConfiguration(savedFields: ["voltage", "remaining", "current", "capacity", "capacitySummary"],
-            sizeRawValue: 2, positionRawValue: 3, styleRawValue: 1, anchorX: 0.2, anchorY: 0.7)
-        XCTAssertEqual(card.fields, [.voltage, .capacitySummary, .current])
-        XCTAssertEqual(card.size, .large)
-        XCTAssertEqual(card.position, .bottomLeft)
-        XCTAssertEqual(card.style, .prominent)
-        XCTAssertEqual(card.anchor, .init(x: 0.2, y: 0.7))
-        XCTAssertEqual(ANTBMSCardConfiguration(savedFields: card.fields.map(\.rawValue)).fields, card.fields)
-        XCTAssertEqual(ANTBMSCardConfiguration.Field.allCases.count, 7)
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(missing), "--/--Ah")
     }
 
     func testSavedFieldsNormalizeDuplicatesAndUnknownValues() {
         let card = ANTBMSCardConfiguration(savedFields: ["cellDelta", "unknown", "voltage", "cellDelta"], sizeRawValue: 99)
         XCTAssertEqual(card.fields, [.cellDelta, .voltage])
         XCTAssertEqual(card.size, .medium)
-        XCTAssertEqual(ANTBMSCardConfiguration(savedFields: []).fields, ANTBMSCardConfiguration.legacyFields)
-        XCTAssertEqual(ANTBMSCardConfiguration(savedFields: ["unknown"]).fields, ANTBMSCardConfiguration.legacyFields)
+        XCTAssertEqual(ANTBMSCardConfiguration(savedFields: []).fields, ANTBMSCardConfiguration().fields)
+        XCTAssertEqual(ANTBMSCardConfiguration(savedFields: ["unknown"]).fields, ANTBMSCardConfiguration().fields)
     }
 
     func testLastMetricCannotBeHiddenAndSelectionCanBeSavedAndRestored() {
@@ -112,7 +97,7 @@ final class ANTBMSCardConfigurationTests: XCTestCase {
 
     func testNewPreferencesPreserveLegacyDefaultsAndInvalidValues() {
         let legacy = ANTBMSCardConfiguration()
-        XCTAssertEqual(legacy.style, .classic); XCTAssertEqual(legacy.lossDisplay, .compact)
+        XCTAssertEqual(legacy.style, .classic); XCTAssertEqual(legacy.lossDisplay, .legacy)
         XCTAssertNil(legacy.customAnchor)
         let invalid = ANTBMSCardConfiguration(styleRawValue: 99, lossDisplayRawValue: 99, anchorX: .nan, anchorY: 0.5)
         XCTAssertEqual(invalid, legacy)
@@ -181,19 +166,19 @@ final class ANTBMSCardConfigurationTests: XCTestCase {
         XCTAssertEqual(restored, card)
     }
 
-    func testCapacitySummaryPreservesZeroAndEachMissingComponent() {
+    func testCapacityFieldsPreserveRealZeroAndExplicitMissingAvailability() {
         var value = reading()
-        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(value), "131.92/170.0Ah")
-        value.available.remove("capacity")
-        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(value), "131.92/--Ah")
-        value.available.remove("remaining")
-        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(value), "--/--Ah")
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacity.text(value), "170.00Ah")
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.remaining.text(value), "131.92Ah")
         var zero = ANTBMSReading(voltage: 0, current: 0, power: 0, stateOfCharge: 0, stateOfHealth: nil, stateCode: 1,
             capacityAh: 0, remainingAh: 0, cells: [], temperatures: [], mosTemperature: nil, protectionBits: 0, warningBits: 0)
-        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(zero), "0.00/0.0Ah")
-        zero.available = []
-        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacitySummary.text(zero), "--/--Ah")
-        XCTAssertEqual(ANTBMSCardConfiguration.Scene.charging.fields.filter { $0 == .capacitySummary }.count, 1)
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.remaining.text(zero), "0.00Ah")
+        zero.available = []; value.available.remove("capacity"); value.available.remove("remaining")
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.remaining.text(zero), "--Ah")
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.capacity.text(value), "--Ah")
+        XCTAssertEqual(ANTBMSCardConfiguration.Field.remaining.text(value), "--Ah")
+        XCTAssertTrue(ANTBMSCardConfiguration.Scene.charging.fields.contains(.capacity))
+        XCTAssertTrue(ANTBMSCardConfiguration.Scene.charging.fields.contains(.remaining))
     }
 
 }

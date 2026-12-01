@@ -100,7 +100,7 @@ final class ANTBMSController: NSObject {
         }, for: .valueChanged)
         bmsLossControl.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            self.bmsCardConfiguration.lossDisplay = ANTBMSCardConfiguration.LossDisplay(rawValue: self.bmsLossControl.selectedSegmentIndex) ?? .compact
+            self.bmsCardConfiguration.lossDisplay = ANTBMSCardConfiguration.LossDisplay(rawValue: self.bmsLossControl.selectedSegmentIndex) ?? .legacy
             self.saveBMSCardConfiguration()
         }, for: .valueChanged)
         bmsCardPreview.onMove = { [weak self] anchor in
@@ -471,8 +471,8 @@ final class ANTBMSController: NSObject {
                 .action("精简：电量、总压、压差", icon: ("minus.circle", .systemBlue)) { [unowned self] in
                     self.applyBMSCardPreset(ANTBMSCardConfiguration.compactFields)
                 },
-                .action("完整：显示全部七项", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
-                    self.applyBMSCardPreset(ANTBMSCardConfiguration.Field.allCases)
+                .action("常用：显示全部六项", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
+                    self.applyBMSCardPreset(ANTBMSCardConfiguration().fields)
                 }
             ]))
             let fields = ANTBMSCardConfiguration.Field.allCases.compactMap { field -> SettingsRow? in

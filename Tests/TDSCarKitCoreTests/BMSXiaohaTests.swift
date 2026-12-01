@@ -22,6 +22,8 @@ final class BMSXiaohaTests: XCTestCase {
             XCTAssertNil(sample(name), name)
         }
         XCTAssertEqual(BMSFamily.identify(name: "小哈锂电"), .xiaoha) // Hint alone never creates a reading.
+        XCTAssertEqual(BMSFamily.identify(name: "HBB12SOC078", services: ["FF00"]), .jbd)
+        XCTAssertEqual(BMSFamily.identify(name: "小哈锂电", services: ["FEE9"]), .yanyang)
         XCTAssertNil(BMSFamily.identify(name: "unknown", services: ["FFE0"]))
     }
 

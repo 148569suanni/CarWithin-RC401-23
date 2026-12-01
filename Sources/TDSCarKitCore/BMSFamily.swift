@@ -97,15 +97,10 @@ public enum BMSFamily: String, CaseIterable, Codable {
     public static func identify(name: String, services: [String] = [], manufacturerID: UInt16? = nil, manufacturerData: Data? = nil) -> Self? {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !n.hasPrefix("CJ01") else { return nil }
-        if n.hasPrefix("DL-BMS") { return .dl }
-        // iOS data includes the two-byte company ID; never identify from FFE0 alone.
-        if manufacturerID == 0x6c64, let manufacturerData,
-           Array(manufacturerData.prefix(6)) == [0x64, 0x6c, 0x6b, 0x6a, 0x6d, 0x6b] { return .dl }
-        if advertisedSOC(n) != nil { return .xiaoha }
         if n.range(of: "^BT[0-9]+$", options: .regularExpression) != nil { return .yanyang }
         let prefixes: [(Self, [String])] = [(.ant,["ANT"]),(.yanyang,["YYBMS","YY-","彦阳"]),
             (.jikong,["JK-","JK_","极空"]),(.jbd,["JBD","SP","DB","嘉佰达","XIAOXIANG","DP04S","GJ-"]),
-            (.luxing,["EM2APP"]),(.lanbao,["BLUEBABE","BLUE","LB"]),(.xiaoha,["小哈锂电","小哈智电"]) ]
+            (.luxing,["EM2APP"]),(.lanbao,["BLUEBABE","BLUE","LB"]) ]
         if let match = prefixes.first(where: { $0.1.contains { n.hasPrefix($0) } }) { return match.0 }
         if n.range(of: "^AP2[0-9]S", options: .regularExpression) != nil { return .jbd }
         let services = services.map { $0.uppercased().replacingOccurrences(of: "0000-1000-8000-00805F9B34FB", with: "") }
@@ -113,6 +108,12 @@ public enum BMSFamily: String, CaseIterable, Codable {
         if has("FF00") { return .jbd }
         if has("FEE9") { return .yanyang }
         if has("FFE0"), (manufacturerID == 0x0b65 || manufacturerID == 0x4b4a) { return .jikong }
+        // Existing name and service classifications take precedence over DL advertisement matching.
+        if n.hasPrefix("DL-BMS") { return .dl }
+        // iOS data includes the two-byte company ID; never identify from FFE0 alone.
+        if manufacturerID == 0x6c64, let manufacturerData,
+           Array(manufacturerData.prefix(6)) == [0x64, 0x6c, 0x6b, 0x6a, 0x6d, 0x6b] { return .dl }
+        if advertisedSOC(n) != nil || n.hasPrefix("小哈锂电") || n.hasPrefix("小哈智电") { return .xiaoha }
         return nil // FFE0 and Nordic UART alone never select a protocol.
     }
 }
