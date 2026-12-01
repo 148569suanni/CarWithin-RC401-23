@@ -31,9 +31,9 @@ public struct BMSConnectionPresentation: Equatable {
             tone = .neutral; action = .enable; return
         }
         if hasFreshData {
-            title = "电池数据正常"
+            title = family == .xiaoha ? "广播电量正常" : "电池数据正常"
             let age = Int(max(0, min(lastReadingAge ?? 0, 86400)))
-            detail = (age == 0 ? "刚刚更新" : "\(age) 秒前更新") + " · 已收到有效实时数据"
+            detail = (age == 0 ? "刚刚更新" : "\(age) 秒前更新") + (family == .xiaoha ? " · 仅提供电量" : " · 已收到有效实时数据")
             tone = .good; action = .none; return
         }
         if phase == .bluetoothUnavailable {

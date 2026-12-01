@@ -213,7 +213,7 @@ final class ANTBMSController: NSObject {
         bmsSessionStatus.text = bmsStatisticsText(bmsSession)
         refreshLiveBMSRecord()
         bmsStatus.text = bmsEnabledSwitch.isOn ? bmsClient.status : "BMS 显示已关闭"
-        bmsLiveSummary.update(reading)
+        bmsLiveSummary.update(reading, visibleFields: bmsClient.selectedFamily == .xiaoha ? [.charge] : nil)
         if let reading {
             let card = ANTBMSCardConfiguration().fields.map { $0.title + " " + $0.text(reading) }.joined(separator: " · ")
             let temperature = reading.maximumTemperature.map { String(format: "%.0f°C", $0) } ?? "--"
@@ -255,7 +255,9 @@ final class ANTBMSController: NSObject {
                     self.bmsClient.selectedName
                 }) { [unowned self] in self.bmsDevicesPage() }
             ]),
-            SettingsSection("实时电池", footer: "只显示最近 5 秒内的有效数据，断开后自动清空旧值。总容量为设备报告的额定或配置容量，不代表实测健康容量；陆行剩余容量按 SOC × 额定容量计算。未提供的容量显示 --。", [.view(self.bmsLiveSummary)]),
+            SettingsSection("实时电池", footer: self.bmsClient.selectedFamily == .xiaoha
+                ? "小哈仅从 HBB 名称广播读取电量，不建立 GATT 连接。后台更新受 iOS 广播限制，超过 5 秒没有有效广播会清空旧值。"
+                : "只显示最近 5 秒内的有效数据，断开后自动清空旧值。总容量为设备报告的额定或配置容量，不代表实测健康容量；陆行剩余容量按 SOC × 额定容量计算。未提供的容量显示 --。", [.view(self.bmsLiveSummary)]),
             SettingsSection("显示与记录", [
                 .page(CWL("板型与支持范围"), icon: ("cpu", .systemBlue), detail: { [unowned self] in
                     self.bmsClient.selectedFamily.title
@@ -333,19 +335,23 @@ final class ANTBMSController: NSObject {
                         .action(CWL("设置模块登录信息"), icon: ("key", .systemBlue)) { [unowned self] in self.configureBMSAccess() }
                     ]))
                 }
-                let rows = BMSFamily.allCases.map { family -> SettingsRow in
-                    var row = SettingsRow.action(family.title) { [unowned self] in
-                        self.bmsClient.setFamily(family); self.reloadVisibleSettings()
+                for category in BMSFamily.Category.allCases {
+                    let rows = category.families.map { family -> SettingsRow in
+                        var row = SettingsRow.action(family.title) { [unowned self] in
+                            self.bmsClient.setFamily(family); self.reloadVisibleSettings()
+                        }
+                        row.checked = { [unowned self] in self.bmsClient.selectedFamily == family }
+                        row.subtitle = { family.supportDescription }
+                        return row
                     }
-                    row.checked = { [unowned self] in self.bmsClient.selectedFamily == family }
-                    row.subtitle = { family.supportDescription }
-                    return row
+                    sections.append(SettingsSection(category.title, footer: "更改后按所选协议重新连接。仅接入实时读取，不提供改参数、校准或 MOS 开关。", rows))
                 }
-                sections.append(SettingsSection(CWL("指定当前设备板型"), footer: "更改后按所选协议重新连接。各品牌仅接入实时读取，不提供改参数、校准或 MOS 开关。新增板型仍需真机核验。", rows))
             } else {
-                sections.append(SettingsSection(CWL("支持范围"), BMSFamily.allCases.map {
-                    .info($0.title, $0.supportDescription)
-                }))
+                for category in BMSFamily.Category.allCases {
+                    sections.append(SettingsSection(category.title, category.families.map {
+                        .info($0.title, $0.supportDescription)
+                    }))
+                }
             }
             return sections
         }
@@ -353,29 +359,26 @@ final class ANTBMSController: NSObject {
 
     private func chooseBMSFamily(for id: UUID) {
         let suggested = bmsClient.devices.first { $0.id == id }?.family
-        let prompt = UIAlertController(title: CWL("确认保护板型号"), message: "名称和服务只能提供提示，请按实际保护板选择。连接后核对读数，再保存到此设备。", preferredStyle: .actionSheet)
-        let families = BMSFamily.allCases.sorted { left, right in
-            if left == right { return false }
-            if left == suggested { return true }
-            if right == suggested { return false }
-            return BMSFamily.allCases.firstIndex(of: left)! < BMSFamily.allCases.firstIndex(of: right)!
-        }
-        for family in families {
-            let title = family.title + (family == suggested ? "（设备提示）" : "")
-            prompt.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                guard let self else { return }
-                guard self.bmsClient.select(id, family: family, requiresConfirmation: true) else {
-                    self.alert(CWL("设备列表已更新"), CWL("请重新扫描并选择设备。")); return
+        let controller = page("选择电池设备类型") { [unowned self] in
+            var sections: [SettingsSection] = []
+            for category in BMSFamily.Category.allCases {
+                let rows = category.families.map { family -> SettingsRow in
+                    var row = SettingsRow.action(family.title) { [unowned self] in
+                        guard self.bmsClient.select(id, family: family, requiresConfirmation: true) else {
+                            self.alert(CWL("设备列表已更新"), CWL("请重新扫描并选择设备。")); return
+                        }
+                        guard let navigation = self.rootPage?.navigationController else { return }
+                        // Replace the type chooser, so setup confirmation/cancellation returns to the device list.
+                        navigation.setViewControllers(Array(navigation.viewControllers.dropLast()) + [self.bmsSetupPage()], animated: true)
+                    }
+                    row.subtitle = { (family == suggested ? "设备提示 · " : "") + family.protocolDescription }
+                    return row
                 }
-                self.rootPage?.navigationController?.pushViewController(self.bmsSetupPage(), animated: true)
-            })
+                sections.append(SettingsSection(category.title, footer: "名称和服务仅提供提示，请按实际设备选择。连接后核对读数，再保存。", rows))
+            }
+            return sections
         }
-        prompt.addAction(UIAlertAction(title: "取消", style: .cancel))
-        guard let rootPage else { return }
-        let presenter: UIViewController = rootPage.navigationController ?? rootPage
-        prompt.popoverPresentationController?.sourceView = presenter.view
-        prompt.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
-        presenter.present(prompt, animated: true)
+        rootPage?.navigationController?.pushViewController(controller, animated: true)
     }
 
     private func configureBMSAccess() {
@@ -474,7 +477,11 @@ final class ANTBMSController: NSObject {
             ]))
             let fields = ANTBMSCardConfiguration.Field.allCases.compactMap { field -> SettingsRow? in
                 guard let control = self.bmsFieldSwitches[field] else { return nil }
-                return .control(field.title, control)
+                var row = SettingsRow.control(field.title, control)
+                if self.bmsClient.selectedFamily == .xiaoha {
+                    row.subtitle = { field == .charge ? "名称广播提供电量" : "小哈广播未提供此项，卡片中显示 --" }
+                }
+                return row
             }
             sections.append(SettingsSection("显示内容", footer: "至少保留一项。单体压差以 mV 显示，容量以 Ah 显示；未知读数显示 --，有效零值正常显示。BMS 告警会保留提示。", fields))
             return sections
