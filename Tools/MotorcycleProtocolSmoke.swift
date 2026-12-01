@@ -11,7 +11,7 @@ private final class Box<T>: @unchecked Sendable {
     func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
 }
 enum PxcConnection {
-    enum Variant { case standard, ns150la }
+    enum Variant { case standard, ns150la, ns125la }
 }
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
@@ -26,10 +26,17 @@ final class ThinkerRideBLE {
 }
 @main struct MotorcycleProtocolTests {
     static func main() throws {
-        try expect(MotorcycleProfile.allCases.count == 16, "profile list")
+        let expected: Set<MotorcycleProfile> = [.cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .benelliTRK,
+            .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200,
+            .kove450Rally, .kove800X, .shouqu, .koveInstrument, .ns150la, .sundiroNS125LA, .kove450RRManIsland2]
+        try expect(expected.isSubset(of: Set(MotorcycleProfile.allCases)), "all upstream and KOVE profiles remain present")
+        try expect(Set(MotorcycleProfile.allCases.map(\.rawValue)).count == MotorcycleProfile.allCases.count, "stable profile IDs are unique")
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la],
+        let ns125 = MotorcycleProfile.sundiroNS125LA.pxcProfile
+        try expect(ns125.pxcVariant == .ns125la && ns125.discoversEasyConn && ns125.width == 800 && ns125.height == 480
+                   && ns125.fps == 24 && ns125.bitrate == 4_194_304, "NS125LA retains its negotiated policy")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA],
                    "existing motorcycle profiles retain the standard PXC variant")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove450Rally.byteCatBLE && !MotorcycleProfile.kove800X.byteCatBLE, "BLE dialect per model")

@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 private enum Failure: Error { case failed(String) }
 private func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) throws {
@@ -15,8 +16,11 @@ private final class Box<T>: @unchecked Sendable {
     func get() -> T { lock.lock(); defer { lock.unlock() }; return value }
     func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
 }
+enum PxcConnection { enum Variant { case standard, ns150la, ns125la } }
 struct CfmotoProfile {
-    let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String; var discoversEasyConn = false
+    let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
+    var discoversEasyConn = false
+    var pxcVariant: PxcConnection.Variant = .standard
 }
 
 @main struct Kove450RRTests {
@@ -31,13 +35,57 @@ struct CfmotoProfile {
         }
     }
     static func main() throws {
+        verifyKoveSettings()
         try fixtures()
+        try lengthBoundaries()
         try pushFlow()
+        try changedCapabilities()
+        try terminalControl()
+        try refusedPort()
         try handshakeFailure(legacy: false)
         try handshakeFailure(legacy: true)
         try handshakeTimeouts()
         try cancellation()
         print("PASS KOVE450RR: captured OK/per-NAL fixtures, bounds, isolated preset, fragmented TCP, 15s without ACK, periodic messages, EOF, rejection, legacy 420 guard, handshake deadlines/cancellation, stalled-write cancellation")
+    }
+    static func lengthBoundaries() throws {
+        let limit = EryaProtocol.maximumPayload
+        func nal(_ size: Int, start: [UInt8]) -> Data {
+            Data(start) + Data([0x65]) + Data(repeating: 0x55, count: size - 1)
+        }
+        let startCodes: [[UInt8]] = [[0, 0, 1], [0, 0, 0, 1]]
+        for start in startCodes {
+            let packet = try Kove450RRProtocol.video(nal(limit - 8, start: start), milliseconds: .max)
+            try expect(packet.wire.count == limit + 12 && packet.wire.uint32LE(8) == UInt32(limit), "normalized NAL payload at exact limit")
+            try expect(packet.wire[16..<20] == Data([0, 0, 0, 1]), "normalized 4-byte start code")
+            try rejects("normalized payload one byte over limit") {
+                _ = try Kove450RRProtocol.video(nal(limit - 7, start: start), milliseconds: 0)
+            }
+        }
+        let mixed = nal(2, start: [0, 0, 1]) + nal(3, start: [0, 0, 0, 1])
+        let packets = try Kove450RRProtocol.video(mixed, milliseconds: 42)
+        try expect(packets.types == [5, 5] && packets.wire.count == 45, "mixed 3/4-byte codes")
+        try expect(packets.wire.uint32LE(12) == 42 && packets.wire.uint32LE(34) == 42, "same AU timestamp for mixed codes")
+        let count = Kove450RRProtocol.maximumNALUnits
+        let small = nal(2, start: [0, 0, 1])
+        let largeBytes = Kove450RRProtocol.maximumAccessUnitBytes - (count - 1) * small.count - 3
+        var maximum = nal(largeBytes, start: [0, 0, 1])
+        for _ in 1..<count { maximum.append(small) }
+        let maximumPacket = try Kove450RRProtocol.video(maximum, milliseconds: 0)
+        try expect(maximum.count == Kove450RRProtocol.maximumAccessUnitBytes && maximumPacket.types.count == count,
+                   "entire AU and NAL count at limits")
+        try expect(maximumPacket.wire.count == Kove450RRProtocol.maximumWireBytes, "cumulative normalized wire at exact limit")
+        try rejects("whole AU one byte over limit") { _ = try Kove450RRProtocol.video(maximum + Data([0x55]), milliseconds: 0) }
+        var tooMany = Data()
+        for _ in 0...count { tooMany.append(small) }
+        try rejects("257 NALs rejected before materialization") { _ = try Kove450RRProtocol.video(tooMany, milliseconds: 0) }
+        for bad in [Data(), hex("00 00"), hex("00 00 01"), hex("00 00 00 01"),
+                    hex("00 00 01 65"), hex("00 00 01 77 88"), hex("00 00 01 00"), hex("00 00 01 98"), hex("00 00 01 18"),
+                    hex("00 00 01 00 00 00 01 65 88"), hex("12 00 00 01 65 88"),
+                    hex("00 00 01 65 88 00 00 01")] {
+            try rejects("empty, invalid, or truncated NAL framing") { _ = try Kove450RRProtocol.video(bad, milliseconds: 0) }
+        }
+        print("PASS KOVE450RR NAL limits: 3/4/mixed codes, exact/+1 payload and AU boundaries, 256/257 NALs, cumulative wire limit, malformed input")
     }
     static func fixtures() throws {
         guard case .parameters(let p) = try parse(ok) else { throw Failure.failed("OK") }
@@ -51,6 +99,9 @@ struct CfmotoProfile {
         }
         for length in 0..<ok.count { try rejects("truncated OK") { _ = try parse(Data(ok.prefix(length))) } }
         try rejects("oversized event") { _ = try parse(hex("AA BB CC 0F 00 00 00 00 FF FF FF FF")) }
+        for bad in [Data("[]".utf8), Data("{".utf8), Data([0xff]), Data()] {
+            try rejects("invalid video event") { _ = try parse(EryaProtocol.packet(15, payload: bad)) }
+        }
         try rejects("other protocol") { _ = try parse(hex("FE FE")) }
         try expect(Kove450RRProtocol.start() == hex("AA BB CC 04 00 00 00 00 04 00 00 00 60 01 80 02"), "source short/long edges")
         try expect(Kove450RRProtocol.periodic() == hex("AA BB CC 06 00 00 00 00 04 00 00 00 80 02 60 01"), "landscape source dimensions")
@@ -205,5 +256,120 @@ struct CfmotoProfile {
             try expect(peerDone.wait(timeout: .now() + 2) == .success, "timeout closes peer")
             if let error = peerError.get() { throw error }
         }
+    }
+    static func changedCapabilities() throws {
+        let c = try TailingSocket.listening(localIP: "127.0.0.1", port: 0), v = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+        let eventSeen = DispatchSemaphore(value: 0), failed = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+        let peerError = Box<Error?>(nil)
+        let connection = Kove450RRConnection { line in
+            if line.contains("video event received") { eventSeen.signal() }
+            if line.contains("video failed") { failed.signal() }
+        }
+        defer { connection.close(); c.close(); v.close() }
+        let total = 230, largeNAL = Data([0,0,1,0x65]) + Data(repeating: 0x55, count: 8192)
+        DispatchQueue.global().async {
+            defer { done.signal() }
+            do {
+                let cp = try c.accept(remoteIP: "127.0.0.1"), vp = try v.accept(remoteIP: "127.0.0.1")
+                defer { cp.close(); vp.close() }
+                _ = try vp.readExactly(16)
+                try vp.write(ok + ok + EryaProtocol.packet(15, payload: Data("{}".utf8)))
+                var pictures = 0, periodic = 0
+                while pictures < total {
+                    let h = try vp.readExactly(12), length = Int(h.uint32LE(8))
+                    try expect(h.prefix(3) == Data([0xaa,0xbb,0xcc]) && length <= 8201, "non-interleaved header")
+                    let body = try vp.readExactly(length)
+                    if h[3] == 6 { try expect(body == hex("80 02 60 01"), "periodic payload"); periodic += 1 }
+                    else {
+                        try expect(h[3] == 0 && body.count == 8201 && body.uint32LE(0) == UInt32(pictures)
+                                   && body.dropFirst(4) == Data([0]) + largeNAL, "serialized complete video payload")
+                        pictures += 1
+                    }
+                }
+                try expect(periodic > 0, "periodic packet interspersed with continuous video")
+                var changed = ok; changed[4] ^= 1
+                try vp.write(changed)
+                do { _ = try vp.readExactly(1, timeout: 2); throw Failure.failed("unexpected packet after changed OK") }
+                catch TailingError.closed {}
+            } catch { peerError.set(error) }
+        }
+        func start() throws { _ = try connection.start(local: "127.0.0.1", target: "127.0.0.1", videoPort: v.localPort, controlPort: c.localPort) }
+        try start()
+        try expect(eventSeen.wait(timeout: .now() + 2) == .success, "duplicate OK and coalesced event")
+        try rejects("cannot start running instance twice") { try start() }
+        for index in 0..<total {
+            try connection.send(largeNAL, milliseconds: UInt32(index))
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        try expect(failed.wait(timeout: .now() + 3) == .success, "changed OK ends established session")
+        try expect(done.wait(timeout: .now() + 3) == .success, "peer sees EOF after changed OK")
+        if let error = peerError.get() { throw error }
+        try rejects("closed session cannot restart") { try start() }
+    }
+
+    // A real POSIX peer can half-close its write direction or use an abortive close.
+    // Both must wake the other channel, even with no video frames in flight.
+    static func terminalControl() throws {
+        for reset in [false, true] {
+            let listener = socket(AF_INET, SOCK_STREAM, 0)
+            try expect(listener >= 0, "control listener")
+            defer { Darwin.close(listener) }
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            var size = socklen_t(address.sin_len)
+            let bound = withUnsafeMutablePointer(to: &address) { local in
+                local.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(listener, $0, size) == 0 && listen(listener, 1) == 0 && getsockname(listener, $0, &size) == 0
+                }
+            }
+            try expect(bound, "local control port")
+            let v = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+            let trigger = DispatchSemaphore(value: 0), ended = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+            let peerError = Box<Error?>(nil)
+            let connection = Kove450RRConnection { if $0.contains("control failed") { ended.signal() } }
+            defer { trigger.signal(); connection.close(); v.close() }
+            DispatchQueue.global().async {
+                defer { done.signal() }
+                do {
+                    var descriptor = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+                    try expect(poll(&descriptor, 1, 3000) == 1, "accept deadline")
+                    let fd = accept(listener, nil, nil)
+                    try expect(fd >= 0, "accepted control")
+                    var open = true
+                    defer { if open { Darwin.close(fd) } }
+                    let vp = try v.accept(remoteIP: "127.0.0.1"); defer { vp.close() }
+                    _ = try vp.readExactly(16); try vp.write(ok)
+                    try expect(trigger.wait(timeout: .now() + 3) == .success, "client started")
+                    if reset {
+                        var option = linger(l_onoff: 1, l_linger: 0)
+                        try expect(setsockopt(fd, SOL_SOCKET, SO_LINGER, &option, socklen_t(MemoryLayout.size(ofValue: option))) == 0, "abortive close")
+                        Darwin.close(fd); open = false
+                    } else { try expect(shutdown(fd, SHUT_WR) == 0, "control write EOF") }
+                    do { _ = try vp.readExactly(1, timeout: 2); throw Failure.failed("stale output after terminal control") }
+                    catch TailingError.closed {}
+                } catch { peerError.set(error) }
+            }
+            _ = try connection.start(local: "127.0.0.1", target: "127.0.0.1", videoPort: v.localPort,
+                                     controlPort: UInt16(bigEndian: address.sin_port))
+            trigger.signal()
+            try expect(ended.wait(timeout: .now() + 3) == .success, "terminal control is reported")
+            try expect(done.wait(timeout: .now() + 3) == .success, "terminal control releases video")
+            if let error = peerError.get() { throw error }
+            try rejects("terminal transport cannot send") { try connection.send(sample, milliseconds: 1) }
+        }
+    }
+    static func refusedPort() throws {
+        let socket = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+        let port = try socket.localPort; socket.close()
+        let attempts = Box(0)
+        let connection = Kove450RRConnection { if $0.contains("control TCP port=") { attempts.set(attempts.get() + 1) } }
+        defer { connection.close() }
+        try rejects("refused control port") {
+            _ = try connection.start(local: "127.0.0.1", target: "127.0.0.1", videoPort: port, controlPort: port)
+        }
+        try expect(attempts.get() == 3, "bounded refused-port retries")
+        print("PASS lifecycle: duplicate/coalesced/changed OK, serialized periodic/video packets, TCP half-close and RST, refused-port retries")
     }
 }

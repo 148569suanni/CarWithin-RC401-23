@@ -1,6 +1,6 @@
 import Foundation
 
-/// Stable IDs are saved independently of menu order. All added profiles await CarWithin road tests.
+/// Stable IDs are saved independently of menu order.
 enum MotorcycleProfile: String, CaseIterable {
     case cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550
     case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, kove450RRManIsland2
@@ -56,12 +56,12 @@ enum MotorcycleProfile: String, CaseIterable {
         }
     }
     var instructions: String {
+        if self == .kove450RRManIsland2 {
+            return CWL("原厂仪表已用 test1 成功投屏，本次修订待实车复测。请停车并退出凯越官方 App 投屏，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 192.168.13.1，视频端口 11111，控制端口 11113。请用 iPhone 操作，声音沿用 iPhone 或蓝牙。")
+        }
         var text = self == .shouqu ? CWL("首驱 480×208 已收到实车投屏成功反馈。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。") : CWL("此车型尚未通过 CarWithin 实车验证。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。")
         if self == .koveInstrument {
             text += "\n" + CWL("适用于官方凯越 App 的 Wi-Fi 仪表方案，尚未确认具体车型。先手动加入仪表 Wi-Fi，IP 与端口按仪表二维码填写；默认画面端口 11111、控制端口 11113。仅支持 JPEG 420，暂不包含蓝牙配网、二维码扫描和车把控制。测试后请导出诊断日志，并反馈车型、仪表固件及官方 App 是否能投屏。")
-        }
-        if self == .kove450RRManIsland2 {
-            text += "\n" + CWL("仅用于凯越 450RR 曼岛Ⅱ原厂仪表，尚待实车验证。请停车测试，先退出凯越官方 App 投屏，再加入仪表 Wi-Fi；默认 IP 192.168.13.1，画面端口 11111、控制端口 11113。暂不支持车把控制。失败时请导出诊断日志。")
         }
         if self == .shouqu {
             text += "\n" + CWL("在系统设置加入 DIRECT-WJMT_ 开头的仪表 Wi-Fi，并核对 Wi-Fi 预设。IP 留空尝试本机网段 .1，失败时填写仪表实际地址。首次先前台测试；480×208 是投屏区域，仪表英寸数尚待确认。")

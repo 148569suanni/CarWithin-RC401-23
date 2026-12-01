@@ -6,6 +6,11 @@ enum Kove450RRProtocol {
     static let width = 640, height = 352, fps = 30
     // Local encoder policy, not a conversion of the unresolved OK tail field.
     static let encoderBitrate = 2_000_000
+    static let maximumAccessUnitBytes = EryaProtocol.maximumPayload - 4
+    static let maximumNALUnits = 256
+    // A 3-byte source start code grows by at most 17 bytes: 12-byte envelope,
+    // 4-byte timestamp, and one extra start-code byte. Bound the whole allocation.
+    static let maximumWireBytes = maximumAccessUnitBytes + maximumNALUnits * 17
 
     struct Parameters: Equatable {
         let portraitWidth: Int, portraitHeight: Int
@@ -54,7 +59,8 @@ enum Kove450RRProtocol {
 
     // Official 0x04 advertises the source short/long edges; 0x06 follows orientation.
     // We advertise the fitted CarPlay canvas, not the capture phone's 1170x2532 screen.
-    // Acceptance of these source dimensions remains a vehicle test item.
+    // The original test1 build displayed successfully on one vehicle on 2026-12-01.
+    // This does not establish the meaning of the source fields on other firmware.
     static func start() -> Data { EryaProtocol.start(width: width, height: height) }
     static func periodic() -> Data {
         EryaProtocol.packet(6, payload: Data([0x80, 0x02, 0x60, 0x01]))
@@ -63,21 +69,63 @@ enum Kove450RRProtocol {
     /// One Erya packet per NAL, all NALs of an access unit sharing the same timestamp.
     /// Captured bytes 4...7 are ZERO throughout; do not import MOTO-HUB's seq/checksum.
     static func video(_ annexB: Data, milliseconds: UInt32) throws -> (wire: Data, types: [UInt8]) {
-        guard !annexB.isEmpty, annexB.count <= EryaProtocol.maximumPayload - 4 else {
+        guard !annexB.isEmpty, annexB.count <= maximumAccessUnitBytes else {
             throw TailingError.protocolFailure("450RR H.264 长度异常")
         }
-        let units = try AnnexB.units(in: annexB)
-        guard units.count <= 256 else { throw TailingError.protocolFailure("450RR NAL 数量异常") }
-        var wire = Data(), types: [UInt8] = []
-        for unit in units {
-            guard let first = unit.first, first & 0x80 == 0, (1...23).contains(first & 31) else {
+        // Count start codes before materializing NAL Data objects. The shared AnnexB
+        // parser has a larger, general-purpose limit; do not change its other users.
+        let bytes = [UInt8](annexB)
+        var starts: [(offset: Int, size: Int)] = []
+        var offset = 0
+        while offset + 2 < bytes.count {
+            var size = 0
+            if bytes[offset] == 0, bytes[offset + 1] == 0 {
+                if bytes[offset + 2] == 1 { size = 3 }
+                else if offset + 3 < bytes.count, bytes[offset + 2] == 0, bytes[offset + 3] == 1 { size = 4 }
+            }
+            if size != 0 {
+                guard starts.count < maximumNALUnits else { throw TailingError.protocolFailure("450RR NAL 数量异常") }
+                starts.append((offset, size)); offset += size
+            } else { offset += 1 }
+        }
+        guard let first = starts.first, bytes[..<first.offset].allSatisfy({ $0 == 0 }) else {
+            throw TailingError.protocolFailure("450RR Annex-B 起始码异常")
+        }
+        var ranges: [Range<Int>] = [], totalWireBytes = 0
+        for index in starts.indices {
+            let begin = starts[index].offset + starts[index].size
+            let end = index + 1 < starts.count ? starts[index + 1].offset : bytes.count
+            guard begin < end else { throw TailingError.protocolFailure("450RR H.264 空 NAL") }
+            let first = bytes[begin]
+            let type = first & 31
+            // This sender packetizes single-layer Main video. EOS/EOSTREAM may
+            // consist of a header alone; a picture or parameter set cannot.
+            guard first & 0x80 == 0, (1...12).contains(type),
+                  end - begin > 1 || type == 10 || type == 11 else {
                 throw TailingError.protocolFailure("450RR H.264 NAL 异常")
             }
+            let nalBytes = end - begin
+            // Check the ACTUAL payload (timestamp + normalized start code + NAL)
+            // before EryaProtocol.packet's legacy precondition can be reached.
+            guard nalBytes <= EryaProtocol.maximumPayload - 8 else {
+                throw TailingError.protocolFailure("450RR NAL 封包长度超限")
+            }
+            let packetBytes = 12 + 8 + nalBytes
+            guard packetBytes <= maximumWireBytes - totalWireBytes else {
+                throw TailingError.protocolFailure("450RR AU 封包总长度超限")
+            }
+            totalWireBytes += packetBytes
+            ranges.append(begin..<end)
+        }
+        var wire = Data(), types: [UInt8] = []
+        wire.reserveCapacity(totalWireBytes); types.reserveCapacity(ranges.count)
+        for range in ranges {
             var body = Data()
+            body.reserveCapacity(8 + range.count)
             EryaProtocol.appendLE(milliseconds, to: &body)
-            body.append(contentsOf: [0, 0, 0, 1]); body.append(unit)
+            body.append(contentsOf: [0, 0, 0, 1]); body.append(contentsOf: bytes[range])
             wire.append(EryaProtocol.packet(0, payload: body))
-            types.append(first & 31)
+            types.append(bytes[range.lowerBound] & 31)
         }
         return (wire, types)
     }

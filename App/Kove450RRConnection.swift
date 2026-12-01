@@ -5,6 +5,7 @@ final class Kove450RRConnection: @unchecked Sendable {
     private let condition = NSCondition()
     private var control: TailingSocket?, video: TailingSocket?
     private var closed = false
+    private var started = false
     private var failure: Error?
     private var parameters: Kove450RRProtocol.Parameters?
     private var frames = 0
@@ -13,6 +14,13 @@ final class Kove450RRConnection: @unchecked Sendable {
     init(log: @escaping (String) -> Void) { self.log = log }
 
     func start(local: String, target: String, videoPort: UInt16 = 11111, controlPort: UInt16 = 11113) throws -> (Int, Int) {
+        condition.lock()
+        guard !started, !closed else {
+            condition.unlock()
+            throw TailingError.protocolFailure("450RR 连接实例不可重复启动")
+        }
+        started = true
+        condition.unlock()
         do {
             let c = try connect(local: local, target: target, port: controlPort, isControl: true)
             DispatchQueue.global(qos: .utility).async { [self] in receiveControl(c) }
@@ -105,8 +113,10 @@ final class Kove450RRConnection: @unchecked Sendable {
                 let event = try EryaProtocol.readControl(messageReader(socket))
                 let fun = event["fun"] as? String ?? ""
                 log("KOVE450RR control event=\(["funSwitch", "mirrorControl", "closeHeart", "active"].contains(fun) ? fun : "omitted")")
+                // Retain test1's conservative local stop policy. This incoming event
+                // is distinct from the official app's outgoing "mirror" message.
                 if fun == "mirrorControl", String(describing: event["type"] ?? "") == "0" {
-                    throw TailingError.protocolFailure("450RR 仪表请求停止投屏")
+                    throw TailingError.protocolFailure("450RR 收到 mirrorControl/type=0，已停止本机输出")
                 }
                 // No control replies, vehicle commands, location, identity, or OTA requests.
             }

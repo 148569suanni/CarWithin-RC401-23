@@ -22,9 +22,14 @@ final class CarPlayMediaSession {
     private var cseq = 0
     private var videoPackets = 0
     private var videoBytes = 0
+    private(set) var videoSourceID: UUID?
+    private var videoSourceActive = false
     var onLog: ((String) -> Void)?
     var onBrowserAudio: ((Int, AVAudioPCMBuffer, UInt64) -> Void)?
     var onVideo: ((Data, VideoCodec) -> Void)?
+    /// Queue-confined source lifecycle. No timer: a quiet TCP stream can be a static page.
+    /// Consumers opt in; existing output transports keep their current stop policies.
+    var onVideoSourceState: ((UUID, Bool) -> Void)?
     init(queue: DispatchQueue, secret: SymmetricKey, peerAddress: String, audioEnabled: Bool, hevc: Bool) {
         self.queue = queue; self.secret = secret; self.peerAddress = peerAddress
         self.audioEnabled = audioEnabled; self.hevc = hevc
@@ -67,16 +72,21 @@ final class CarPlayMediaSession {
                     throw ProtocolError.malformed(CWL("不支持的媒体流类型 {1}", [String(describing: type)]))
                 }
                 guard eventListener != nil else { throw ProtocolError.malformed(CWL("初始 SETUP 前请求了屏幕流")) }
-                video?.stop(); video = nil; videoListener?.stop()
+                stopVideoSource()
                 screen = ScreenStream(secret: secret, connectionID: connectionID.uint64Value)
                 videoPackets = 0
                 videoBytes = 0
                 let listener = try MediaTCPListener(queue: queue, peerAddress: peerAddress); videoListener = listener
-                listener.onConnection = { [weak self] connection in
-                    guard let self, self.video == nil else { connection.stop(); return }
+                let sourceID = UUID(); videoSourceID = sourceID
+                listener.onConnection = { [weak self, weak listener] connection in
+                    guard let self, let listener, self.videoListener === listener,
+                          self.videoSourceID == sourceID, self.video == nil else { connection.stop(); return }
                     self.video = connection; self.onLog?(CWL("视频 TCP 通道已连接"))
-                    connection.onBytes = { [weak self] bytes in
-                        guard let self, let screen = self.screen else { return }
+                    self.videoSourceActive = true
+                    self.onVideoSourceState?(sourceID, true)
+                    connection.onBytes = { [weak self, weak connection] bytes in
+                        guard let self, let connection, self.video === connection,
+                              self.videoSourceID == sourceID, let screen = self.screen else { return }
                         self.videoBytes += bytes.count
                         do {
                             for unit in try screen.append(bytes) {
@@ -88,7 +98,13 @@ final class CarPlayMediaSession {
                             }
                         } catch { self.onLog?(CWL("视频数据被拒绝：{1}", [String(describing: error)])); throw error }
                     }
-                    connection.onClose = { [weak self] in self?.video = nil; self?.onLog?(CWL("视频通道已关闭")) }
+                    connection.onClose = { [weak self, weak connection] in
+                        guard let self, let connection, self.video === connection, self.videoSourceID == sourceID else { return }
+                        self.video = nil
+                        self.videoSourceActive = false
+                        self.onVideoSourceState?(sourceID, false)
+                        self.onLog?(CWL("视频通道已关闭"))
+                    }
                     connection.start()
                     self.recoverFirstVideoUnit(on: connection, attempt: 1)
                 }
@@ -191,7 +207,8 @@ final class CarPlayMediaSession {
     func stop() {
         audio.values.forEach { $0.stop() }; audio.removeAll()
         CarPlayAudio.endMediaSession()
-        eventListener?.stop(); videoListener?.stop(); event?.stop(); video?.stop(); timing?.stop()
+        stopVideoSource()
+        eventListener?.stop(); event?.stop(); timing?.stop()
         eventListener = nil; videoListener = nil; event = nil; video = nil; timing = nil; screen = nil; eventCipher = nil
     }
     func feedback() throws -> Data? {
@@ -205,10 +222,20 @@ final class CarPlayMediaSession {
               let streams = values["streams"] as? [[String: Any]] else { stop(); return true }
         for stream in streams {
             guard let type = stream["type"] as? NSNumber else { continue }
-            if type.intValue == 110 { video?.stop(); video = nil; videoListener?.stop(); videoListener = nil; screen = nil }
+            if type.intValue == 110 { stopVideoSource() }
             audio.removeValue(forKey: type.intValue)?.stop()
         }
         return false
+    }
+    private func stopVideoSource() {
+        let sourceID = videoSourceID, wasActive = videoSourceActive
+        let oldVideo = video, oldListener = videoListener
+        // Invalidate ownership before closing. A delayed close from the old connection
+        // must not clear a newly accepted connection or end its source generation.
+        video = nil; videoListener = nil; screen = nil
+        videoSourceID = nil; videoSourceActive = false
+        oldVideo?.stop(); oldListener?.stop()
+        if wasActive, let sourceID { onVideoSourceState?(sourceID, false) }
     }
     deinit { stop() }
 }

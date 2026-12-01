@@ -1,6 +1,20 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "仪表已连接，等待编码器输出…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Cluster connected. Waiting for encoder output…"}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "仪表已连接，等待编码器输出…"}}
+      }
+    },
+    "解码器未输出当前画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "The decoder produced no image for the current picture."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "解码器未输出当前画面"}}
+      }
+    },
     "凯越 450RR 曼岛Ⅱ": {
       "extractionState": "manual",
       "localizations": {
@@ -35,19 +49,121 @@
         }
       }
     },
-    "仅用于凯越 450RR 曼岛Ⅱ原厂仪表，尚待实车验证。请停车测试，先退出凯越官方 App 投屏，再加入仪表 Wi-Fi；默认 IP 192.168.13.1，画面端口 11111、控制端口 11113。暂不支持车把控制。失败时请导出诊断日志。": {
+    "原厂仪表已用 test1 成功投屏，本次修订待实车复测。请停车并退出凯越官方 App 投屏，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 192.168.13.1，视频端口 11111，控制端口 11113。请用 iPhone 操作，声音沿用 iPhone 或蓝牙。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For the KOVE 450RR Isle of Man II original cluster; vehicle validation is pending. Test while parked. Stop casting from the official KOVE app, then join the cluster Wi-Fi. Default IP: 192.168.13.1; video port: 11111; control port: 11113. Handlebar controls are not supported. Export diagnostics if the connection fails."
+            "value": "The test1 build projected successfully on the original cluster. This revision awaits a vehicle retest. While parked, stop casting from the official KOVE app, join the cluster Wi-Fi, open the projection screen, then start CarPlay. The default IP is 192.168.13.1, with video on port 11111 and control on port 11113. Use your iPhone for input and your iPhone or Bluetooth for audio."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅用于凯越 450RR 曼岛Ⅱ原厂仪表，尚待实车验证。请停车测试，先退出凯越官方 App 投屏，再加入仪表 Wi-Fi；默认 IP 192.168.13.1，画面端口 11111、控制端口 11113。暂不支持车把控制。失败时请导出诊断日志。"
+            "value": "原厂仪表已用 test1 成功投屏，本次修订待实车复测。请停车并退出凯越官方 App 投屏，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 192.168.13.1，视频端口 11111，控制端口 11113。请用 iPhone 操作，声音沿用 iPhone 或蓝牙。"
+          }
+        }
+      }
+    },
+    "加入仪表 Wi-Fi 后启动 CarPlay。车型说明和连接参数可在输出设置中查看。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join the cluster Wi-Fi and start CarPlay. See output settings for model notes and connection details."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入仪表 Wi-Fi 后启动 CarPlay。车型说明和连接参数可在输出设置中查看。"
+          }
+        }
+      }
+    },
+    "test1 已通过原厂仪表实测，本次修订待复测。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The test1 build worked on the original cluster. This revision awaits a vehicle retest."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "test1 已通过原厂仪表实测，本次修订待复测。"
+          }
+        }
+      }
+    },
+    "等待 CarPlay 视频源连接…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the CarPlay video source…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待 CarPlay 视频源连接…"
+          }
+        }
+      }
+    },
+    "CarPlay 视频源已断开，等待重新连接。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CarPlay video source disconnected. Waiting for it to reconnect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay 视频源已断开，等待重新连接。"
+          }
+        }
+      }
+    },
+    "仪表已连接，等待有效 CarPlay 关键帧…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster connected. Waiting for a valid CarPlay keyframe…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表已连接，等待有效 CarPlay 关键帧…"
+          }
+        }
+      }
+    },
+    "视频源格式已改变，等待 H.264 关键帧。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video source format changed. Waiting for an H.264 keyframe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频源格式已改变，等待 H.264 关键帧。"
           }
         }
       }
