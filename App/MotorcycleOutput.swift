@@ -83,7 +83,7 @@ final class MotorcycleOutput {
             self.encodeWidth = profile.width
             self.encodeHeight = profile.height
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
-            self.yunmo = profile.transport == .yunmo ? YunmoConnection(log: onLog) : nil
+            self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
             self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, log: onLog) : nil
             self.onState = onState

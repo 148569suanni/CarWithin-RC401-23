@@ -30,7 +30,7 @@ enum YunmoProtocol {
         var out = Data(header); out.append(image); out.append(Data(repeating: 0, count: padded - image.count))
         return out
     }
-    static func read(diagnostic: (String) -> Void = { _ in }, _ read: (Int) throws -> Data) throws -> Frame {
+    static func read(kove625X: Bool = false, diagnostic: (String) -> Void = { _ in }, _ read: (Int) throws -> Data) throws -> Frame {
         var header = [UInt8](try read(8))
         var slips = 0
         // Match the upstream sliding window, including a run of more than four FE bytes.
@@ -47,9 +47,13 @@ enum YunmoProtocol {
         }
         let body = try read(length), checksum = try read(1)[0]
         let sum = (Data(h) + body).reduce(UInt8(0), &+)
-        guard sum == checksum else {
+        if sum != checksum {
             diagnostic(String(format: "Yunmo checksum mismatch header=%@ payloadBytes=%d calculated=%02x received=%02x skipped=%d", headerHex, length, sum, checksum, slips))
-            throw TailingError.protocolFailure("Yunmo 校验失败")
+            // This 625X firmware sends a 513-byte auxiliary frame with a zero trailer.
+            guard kove625X, h[0] == 0x41, length == 513, checksum == 0 else {
+                throw TailingError.protocolFailure("Yunmo 校验失败")
+            }
+            diagnostic("Yunmo 625X 已消费 0x41 辅助帧，继续接收")
         }
         if slips > 0 { diagnostic("Yunmo resynchronized after \(slips) bytes") }
         return Frame(command: h[0], payload: body)

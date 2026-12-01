@@ -26,7 +26,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .sundiroNS125LA: "本田 NS125LA 5 寸"]
         return CWL(names[self]!)
     }
-    var menuTitle: String { self == .shouqu ? title : title + CWL("（实验）") }
+    var menuTitle: String { self == .shouqu || self == .kove625X ? title : title + CWL("（实验）") }
     var width: Int {
         switch self { case .sundiroNS125LA: return 800; case .shouqu: return 960; case .kove625X, .koveInstrument: return 640; case .moriniXCape1200: return 1024
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; default: return 1280 }
@@ -53,6 +53,9 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var instructions: String {
         var text = self == .shouqu ? CWL("首驱 480×208 已收到实车投屏成功反馈。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。") : CWL("此车型尚未通过 CarWithin 实车验证。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。")
+        if self == .kove625X {
+            return CWL("已收到凯越 625X 实车出画反馈。先打开仪表互联页面，让 iPhone 加入仪表 Wi-Fi，再启动 CarPlay。")
+        }
         if self == .koveInstrument {
             text += "\n" + CWL("适用于官方凯越 App 的 Wi-Fi 仪表方案，尚未确认具体车型。先手动加入仪表 Wi-Fi，IP 与端口按仪表二维码填写；默认画面端口 11111、控制端口 11113。仅支持 JPEG 420，暂不包含蓝牙配网、二维码扫描和车把控制。测试后请导出诊断日志，并反馈车型、仪表固件及官方 App 是否能投屏。")
         }

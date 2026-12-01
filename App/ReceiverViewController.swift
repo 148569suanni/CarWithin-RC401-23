@@ -2591,7 +2591,9 @@ extension ReceiverViewController {
         eryaVideoPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-videoPort") ?? "11111"
         eryaControlPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-controlPort") ?? "11113"
         motorcycleAddressField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey) ?? outputMode.motorcycleProfile?.defaultAddress ?? ""
-        updateMotorcycleStatus(CWL("新增车型待实测。"))
+        updateMotorcycleStatus(outputMode.motorcycleProfile == .kove625X
+            ? CWL("已收到凯越 625X 实车出画反馈。")
+            : CWL("新增车型待实测。"))
     }
     @objc private func saveMotorcycleAddress() {
         guard let key = motorcycleLoadedAddressKey else { return }

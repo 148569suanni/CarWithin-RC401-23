@@ -7310,6 +7310,26 @@
         }
       }
     },
+    "已收到凯越 625X 实车出画反馈。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projection was confirmed on a KOVE 625X dashboard."
+          }
+        }
+      }
+    },
+    "已收到凯越 625X 实车出画反馈。先打开仪表互联页面，让 iPhone 加入仪表 Wi-Fi，再启动 CarPlay。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projection was confirmed on a KOVE 625X dashboard. Open the dashboard connection screen, join its Wi-Fi on the iPhone, and start CarPlay."
+          }
+        }
+      }
+    },
     "凯越 800X" : {
       "localizations" : {
         "en" : {

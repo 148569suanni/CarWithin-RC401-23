@@ -24,6 +24,7 @@ Android uses the phone’s CarLife integration and has its own dashboard support
 
 ## What’s new in 1.0.7
 
+- Fixed the KOVE 625X dashboard handshake. Projection was confirmed on one bike.
 - Ninebot 4.3-inch adds BLE pairing and auto-wake. Video starts after a valid dashboard heartbeat and stops if contact is lost.
 - Set per-output margins in Settings → Display → CarPlay display area.
 - Added experimental dashboard profiles for Honda NS150LA, NS125LA ABS with the 5-inch TFT, and 2025/2026 ZXMOTO 500RR.
@@ -111,6 +112,10 @@ Some connection settings are locked while CarPlay is running; stop the session b
 - **AirPlay (experimental).** Select AirPlay and start CarPlay. When the display is ready, use the AirPlay picker on the main screen to select a video receiver on the same network. AirPlay video is buffered. Touch input stays on the iPhone, and audio follows the iPhone or head unit Bluetooth route.
 
 Fixed display sizes support common landscape and portrait aspect ratios.
+
+### KOVE 625X
+
+Open the dashboard connection screen, join the dashboard Wi-Fi on the iPhone, select KOVE 625X under Current output, and start CarPlay. The default address is `192.168.4.1:8200`. No QR scan is required. One bike was verified. Other firmware versions and long sessions still need testing. [Road-test record](docs/凯越仪表实验测试.md#2026-12-01-凯越-625x-实车验收)
 
 ### ZEEHO AE4 MAX2+ 6.2-inch display
 
