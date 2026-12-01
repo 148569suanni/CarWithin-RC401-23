@@ -313,7 +313,7 @@ final class NativeReceiver {
                 self.sessions[id] = state
                 if case .hostPort(let host, _) = connection.endpoint { state.peerAddress = "\(host)" }
                 connection.stateUpdateHandler = { [weak self, weak connection] update in
-                    guard let self, let connection else { return }
+                    guard let self, let connection, self.connections[id] === connection, self.sessions[id] === state else { return }
                     switch update {
                     case .ready:
                         self.log(CWL("收到控制连接"))
@@ -392,12 +392,16 @@ final class NativeReceiver {
         if let last = keyframeLastSent, now.uptimeNanoseconds - last.uptimeNanoseconds < 250_000_000 { return }
         sendKeyFrameRequest()
     }
-    private func sendKeyFrameRequest() {
-        guard keyframeWantedSince != nil else { return }
+    private func sendKeyFrameRequest(to previous: CarPlayMediaSession? = nil) {
+        guard let request = keyframeWantedSince else { return }
         let source = koveVideoSource.currentSource
-        guard let media = sessions.values.compactMap(\.media).first(where: {
+        let available = sessions.values.compactMap(\.media).filter {
             $0.hasEventChannel && (source == nil || $0.videoSourceID == source)
-        }) else { return }
+        }
+        // A browser can request an IDR before video SETUP. Prefer a live screen once
+        // available; a scheduled retry belongs only to the original RTSP session.
+        guard let media = previous ?? available.first(where: \.videoSourceActive) ?? available.first,
+              available.contains(where: { $0 === media }) else { return }
         keyframeAttempts += 1
         keyframeLastSent = .now()
         guard media.requestKeyFrame() else { return }
@@ -406,10 +410,12 @@ final class NativeReceiver {
             log(CWL("iPhone 未响应关键帧请求（已重试 {1} 次），等待自然关键帧", [String(describing: keyframeAttempts)]))
             keyframeWantedSince = nil; return
         }
-        let run = generation
-        queue.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, self.generation == run, self.keyframeWantedSince != nil else { return }
-            self.sendKeyFrameRequest()
+        let run = generation, screenID = media.videoSourceID
+        queue.asyncAfter(deadline: .now() + 1) { [weak self, weak media] in
+            guard let self, let media, media.videoSourceID == screenID,
+                  self.generation == run, self.keyframeWantedSince == request,
+                  self.koveVideoSource.currentSource == source else { return }
+            self.sendKeyFrameRequest(to: media)
         }
     }
     private func keyframeArrived() {
@@ -450,6 +456,7 @@ final class NativeReceiver {
         sessions.values.forEach { $0.media?.stop() }; sessions.removeAll()
     }
     private final class SessionState {
+        let verifiedStreams = CarPlayMediaSession.VerifiedMediaStreams()
         var parser = RTSPParser()
         var authenticated = false
         var setup: PairSetup?
@@ -471,7 +478,7 @@ final class NativeReceiver {
     private func receive(_ connection: NWConnection, id: UUID, state: SessionState,
                          configuration: ReceiverConfiguration, identity: AccessoryIdentity) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 32768) { [weak self] data, _, complete, error in
-            guard let self, self.connections[id] != nil else { return }
+            guard let self, self.connections[id] === connection, self.sessions[id] === state else { return }
             do {
                 if let data, !data.isEmpty {
                     var input = data
@@ -507,6 +514,7 @@ final class NativeReceiver {
     private func closeMediaSession(id: UUID, state: SessionState) {
         // Stop on the actual terminal receive event, even if NWConnection's later
         // state callback no longer has a live weak connection reference.
+        guard sessions[id] === state else { return }
         state.media?.stop(); state.media = nil
         sessions.removeValue(forKey: id); connections.removeValue(forKey: id)
     }
@@ -520,13 +528,15 @@ final class NativeReceiver {
             }
             if state.media == nil {
                 let media = CarPlayMediaSession(queue: queue, secret: secret, peerAddress: state.peerAddress,
-                                                audioEnabled: configuration.audioEnabled, hevc: configuration.videoCodec == .h265)
+                                                audioEnabled: configuration.audioEnabled, hevc: configuration.videoCodec == .h265,
+                                                verifiedStreams: state.verifiedStreams)
                 media.onLog = { [weak self] in self?.log($0) }
                 if configuration.motorcycleProfile?.transport == .kove450RRH264 {
                     let run = generation
                     media.onVideoSourceState = { [weak self, weak media, weak state] source, active in
                         guard let self, let media, let state, self.generation == run, state.media === media else { return }
                         if active {
+                            self.keyframeWantedSince = nil; self.keyframeLastSent = nil
                             let token = self.koveVideoSource.begin(source)
                             let address = configuration.motorcycleAddress ?? ""
                             let target = address.isEmpty ? MotorcycleProfile.kove450RRManIsland2.defaultAddress : address
@@ -544,6 +554,7 @@ final class NativeReceiver {
                                     }
                                 })
                         } else if let token = self.koveVideoSource.end(source) {
+                            self.keyframeWantedSince = nil; self.keyframeLastSent = nil
                             self.motorcycle.stop()
                             self.log("KOVE450RR source video ended; closed cluster sockets and discarded cached picture")
                             DispatchQueue.main.async { [weak self] in
@@ -559,15 +570,15 @@ final class NativeReceiver {
                     }
                 }
                 if let nightMode { media.setNightMode(nightMode) }
-                media.onVideo = { [weak self, weak media] data, codec in
-                    guard let self else { return }
+                media.onVideo = { [weak self, weak media, weak state] data, codec in
+                    guard let self, let media, let state, state.media === media else { return }
                     #if DEBUG
                     let diagnosticArrival = ProcessInfo.processInfo.systemUptime
                     defer { self.recordPerformance(arrival: diagnosticArrival, bytes: data.count,
                         work: ProcessInfo.processInfo.systemUptime - diagnosticArrival) }
                     #endif
                     let keyframe = Self.containsRandomAccess(data, codec: codec)
-                    if keyframe, self.koveVideoSource.currentSource == nil || self.koveVideoSource.accepts(media?.videoSourceID) {
+                    if keyframe, self.koveVideoSource.currentSource == nil || self.koveVideoSource.accepts(media.videoSourceID) {
                         self.keyframeArrived()
                     }
                     self.videoOutput.append(data, codec: codec)
@@ -578,7 +589,7 @@ final class NativeReceiver {
                     if configuration.ninebotAddress != nil { self.ninebot.append(data, codec: codec, keyframe: keyframe) }
                     if let profile = configuration.motorcycleProfile {
                         if profile.transport == .easyConn { self.motorcyclePXC.append(data, codec: codec, keyframe: keyframe) }
-                        else if profile.transport != .kove450RRH264 || self.koveVideoSource.accepts(media?.videoSourceID) {
+                        else if profile.transport != .kove450RRH264 || self.koveVideoSource.accepts(media.videoSourceID) {
                             self.motorcycle.append(data, codec: codec, keyframe: keyframe)
                         }
                     }
@@ -621,7 +632,13 @@ final class NativeReceiver {
                 }
                 state.media = media
             }
-            return RTSPResponse(body: try state.media!.setup(request.body), contentType: "application/x-apple-binary-plist")
+            do {
+                return RTSPResponse(body: try state.media!.setup(request.body), contentType: "application/x-apple-binary-plist")
+            } catch let refusal as CarPlayMediaSession.VerifiedMediaStreams.Refusal {
+                log(refusal == .reusedID ? "CarPlay screen: retired stream ID; a fresh video SETUP is required"
+                                         : "CarPlay screen: stream ID history full; a new verified control session is required")
+                return RTSPResponse(status: 455, reason: "Method Not Valid in This State")
+            }
         case ("RECORD", _):
             guard state.media != nil else { throw ProtocolError.malformed(CWL("在 SETUP 前收到 RECORD")) }
             log(CWL("已接受 CarPlay RECORD，正在等待视频"))

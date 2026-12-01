@@ -35,12 +35,13 @@ final class MediaTCPListener {
 }
 
 final class MediaTCPConnection {
+    enum End { case eof, rejectedInput, ioError(Int32) }
     private let io: DispatchIO
     private let queue: DispatchQueue
     private var pending = 0
     private var stopped = false
     var onBytes: ((Data) throws -> Void)?
-    var onClose: (() -> Void)?
+    var onClose: ((End) -> Void)?
     init(fd: Int32, queue: DispatchQueue) {
         self.queue = queue
         var one: Int32 = 1
@@ -54,8 +55,9 @@ final class MediaTCPConnection {
         io.read(offset: 0, length: Int.max, queue: queue) { [weak self] done, data, error in
             guard let self, !self.stopped else { return }
             do { if let data, !data.isEmpty { try self.onBytes?(Data(data)) } }
-            catch { self.stop(); self.onClose?(); return }
-            if done || error != 0 { self.stop(); self.onClose?() }
+            catch { self.finish(.rejectedInput); return }
+            if error != 0 { self.finish(.ioError(error)) }
+            else if done { self.finish(.eof) }
         }
     }
     func send(_ data: Data) throws {
@@ -63,12 +65,18 @@ final class MediaTCPConnection {
         pending += data.count
         let bytes = data.withUnsafeBytes { DispatchData(bytes: $0) }
         io.write(offset: 0, data: bytes, queue: queue) { [weak self] done, _, error in
-            guard let self else { return }
+            guard let self, !self.stopped else { return }
             if done { self.pending -= data.count }
-            if error != 0 { self.stop(); self.onClose?() }
+            if error != 0 { self.finish(.ioError(error)) }
         }
     }
-    func stop() { guard !stopped else { return }; stopped = true; io.close(flags: .stop); onBytes = nil }
+    private func finish(_ reason: End) {
+        guard !stopped else { return }
+        let notify = onClose
+        stop()
+        notify?(reason)
+    }
+    func stop() { guard !stopped else { return }; stopped = true; io.close(flags: .stop); onBytes = nil; onClose = nil }
     deinit { stop() }
 }
 
