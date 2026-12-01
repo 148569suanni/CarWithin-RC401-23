@@ -25,6 +25,7 @@ public final class BMSReadOnlyProtocol {
     public let family: BMSFamily
     public internal(set) var error: String?
     var ant = ANTBMSProtocol()
+    private var dl: BMSDLSession?
     var buffer: [UInt8] = []
     var pending: Int?
     var sentAt = 0.0
@@ -59,6 +60,7 @@ public final class BMSReadOnlyProtocol {
 
     public init(family: BMSFamily, password: String? = nil, mac: String? = nil) {
         self.family = family
+        if family == .dl { dl = BMSDLSession() }
         if family == .lanbao, let password {
             if password.count == 6, password.utf8.allSatisfy({ (48...57).contains($0) }) {
                 lanbaoMatch = password.utf8.map { $0 - 48 }
@@ -123,6 +125,9 @@ public final class BMSReadOnlyProtocol {
         } else if command >= 0x15 || authTried { halted = true; error = "JBD 登录失败，请核对已有密码与真实 MAC；未修改设备密码" }
     }
     public func nextRequest(now: TimeInterval) -> Data? {
+        if let dl {
+            let result = dl.nextRequest(now: now); error = dl.error; halted = dl.halted; return result
+        }
         guard family.supportsGATT, !halted else { return nil }
         timedOut(now)
         guard pending == nil, !halted, now >= nextAt else { return nil }
@@ -164,16 +169,24 @@ public final class BMSReadOnlyProtocol {
         case .lanbao:
             command = step % 5 == 4 ? 2 : 1
             bytes = Self.withCRC([0xfa,0x50,0x28,0xa0,0x15,0,9] + lanbaoMatch + [UInt8(command),0,UInt8(command == 1 ? 111 : 134)], polynomial: 0xc328, bigEndian: true) + [0xe5]
+        case .dl, .xiaoha: return nil // DL is handled by its session; Xiaoha never sends GATT requests.
         }
         guard Self.permits(Data(bytes), family: family) else { halted = true; error = "只读命令校验失败"; return nil }
         pending = command; sentAt = now; nextAt = now + (family == .ant ? 1 : 0.3)
         buffer.removeAll(keepingCapacity: true)
         return Data(bytes)
     }
+    /// Session-aware validation is mandatory for DL encrypted requests.
+    public func permitsRequest(_ data: Data) -> Bool {
+        if let dl { return dl.permits(data) }
+        return Self.permits(data, family: family)
+    }
     /// Verify every outbound frame again at the BLE boundary.
     public static func permits(_ data: Data, family: BMSFamily) -> Bool {
         let b = [UInt8](data)
         switch family {
+        case .xiaoha: return false
+        case .dl: return BMSDLSession.permitsHandshake(data)
         case .ant: return data == ANTBMSProtocol.realtimeRequest
         case .jbd:
             if b.count == 7, b[0] == 0xdd, b[1] == 0xa5, (3...5).contains(b[2]) {
@@ -200,6 +213,9 @@ public final class BMSReadOnlyProtocol {
         }
     }
     public func append(_ data: Data, now: TimeInterval) -> [ANTBMSReading] {
+        if let dl {
+            let result = dl.append(data, now: now); error = dl.error; halted = dl.halted; return result
+        }
         if family == .ant {
             let result = ant.append(data)
             if !result.isEmpty { pending = nil; error = nil }

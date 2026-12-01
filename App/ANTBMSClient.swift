@@ -184,7 +184,7 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         if let pendingSelection { self.pendingSelection = Selection(id: id, name: pendingSelection.name, family: family) }
         else { defaults.set(family.rawValue,forKey:"bmsFamily."+id.uuidString) }
         lastReadingUptime=nil
-        reconnectWork?.cancel();reconnectWork=nil;central?.stopScan();clearConnection()
+        reconnectWork?.cancel();reconnectWork=nil;scanTimeout?.cancel();scanTimeout=nil;central?.stopScan();clearConnection()
         if enabled { connectRememberedOrScan() } else { update(family.supportDescription) }
     }
     func saveAccess(password:String,mac:String) throws {
@@ -246,6 +246,11 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         guard enabled,automaticReconnect,let central,central.state == .poweredOn,peripheral==nil else{return}
         guard let id=selectedID else{scan();return}
         let family=selectedFamily
+        if !family.supportsGATT {
+            parser=BMSReadOnlyProtocol(family:family)
+            scanRequested=true;beginScan()
+            return
+        }
         guard !disconnecting.contains(id) else{scheduleReconnect();return}
         do {access=try BMSAccessStore.load(id)} catch {update(error.localizedDescription, phase: .needsAccess);return}
         if let target=discovered[id] ?? central.retrievePeripherals(withIdentifiers:[id]).first {
@@ -259,9 +264,12 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         guard enabled,let central,central.state == .poweredOn else{return}
         scanTimeout?.cancel()
         let services=Array(Set(BMSFamily.allCases.flatMap { $0.channels.map(\.service) })).map(CBUUID.init(string:))
-        central.scanForPeripherals(withServices:UIApplication.shared.applicationState == .active ? nil:services,
+        central.scanForPeripherals(withServices:UIApplication.shared.applicationState == .active || selectedFamily == .xiaoha ? nil:services,
             options:[CBCentralManagerScanOptionAllowDuplicatesKey:true])
-        update("正在扫描 BMS 与电量计…", phase: .scanning)
+        update(selectedFamily == .xiaoha && selectedID != nil ? "正在监听小哈广播电量…":"正在扫描 BMS 与电量计…", phase: .scanning)
+        // A selected broadcast-only battery needs continuous listening, not GATT reconnect backoff.
+        // iOS may still suppress duplicate/name advertisements while the app is in the background.
+        if selectedFamily == .xiaoha, selectedID != nil { return }
         let timeout=DispatchWorkItem { [weak self] in
             guard let self,self.enabled else{return}
             self.central?.stopScan();self.scanRequested=false
@@ -278,15 +286,22 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         let services=((advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? [])+(advertisementData[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID] ?? [])).map(\.uuidString)
         let manufacturer=advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data
         let company=manufacturer.flatMap { data -> UInt16? in guard data.count>=2 else{return nil};let b=[UInt8](data);return UInt16(b[0])|UInt16(b[1])<<8 }
-        let family=BMSFamily.identify(name:name,services:services,manufacturerID:company)
+        let family=BMSFamily.identify(name:name,services:services,manufacturerID:company,manufacturerData:manufacturer)
         let relevant=family != nil || services.contains { service in
             ["FFE0","FF00","FEE9"].contains(service.uppercased())
         } || item.identifier==selectedID
-        guard relevant,!name.uppercased().hasPrefix("CJ01"),found[item.identifier] != nil || found.count<100 else{return}
+        guard relevant,!name.uppercased().hasPrefix("CJ01"),found[item.identifier] != nil || item.identifier==selectedID || found.count<100 else{return}
         discovered[item.identifier]=item
         found[item.identifier]=Device(id:item.identifier,name:name,rssi:RSSI.intValue,family:family)
-        onChange?()
-        if automaticReconnect,selectedID==item.identifier,peripheral==nil {connectRememberedOrScan()}
+        let now=ProcessInfo.processInfo.systemUptime
+        if let broadcast=BMSXiaohaAdvertisement.sample(name:advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? "", deviceID:item.identifier,
+            selectedID:selectedID, family:selectedFamily, acceptingUpdates:automaticReconnect, uptime:now) {
+            sample=broadcast;lastReadingUptime=now;retryDelay=2
+            update("小哈广播电量已更新；仅提供电量", phase: .receiving)
+        } else {
+            onChange?()
+            if automaticReconnect,selectedID==item.identifier,peripheral==nil,selectedFamily.supportsGATT {connectRememberedOrScan()}
+        }
     }
     func centralManager(_ central:CBCentralManager,didConnect item:CBPeripheral) {
         guard enabled,item === peripheral else{return}
@@ -369,6 +384,10 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
             clearConnection(); update(message, phase: selectedFamily == .jbd ? .needsAccess : .needsFamily)
             return
         }
+        if selectedFamily == .xiaoha {
+            if sample != nil,freshReading==nil {update("小哈广播电量已过期，等待新广播")}
+            onChange?();return
+        }
         if sample != nil,freshReading==nil{update("BMS 数据已过期，等待恢复")}
         if !sendQueue.isEmpty || writePending {
             if now-queuedAt>8{failConnection("BMS 发送超时");return}
@@ -387,7 +406,7 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
               sendQueue.isEmpty,!writePending else{return}
         let now=ProcessInfo.processInfo.systemUptime
         guard let frame=parser.nextRequest(now:now) else{return}
-        guard BMSReadOnlyProtocol.permits(frame,family:selectedFamily) else{failConnection("已阻止非读取命令");return}
+        guard parser.permitsRequest(frame) else{failConnection("已阻止非读取命令");return}
         let type:CBCharacteristicWriteType=writer!.properties.contains(.write) ? .withResponse:.withoutResponse
         let maximum=item.maximumWriteValueLength(for:type)
         guard maximum>0 else{failConnection("BMS 写入长度不可用");return}

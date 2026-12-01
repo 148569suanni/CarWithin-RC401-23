@@ -2029,10 +2029,16 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         sessionHasVehicleButton = false
         screenAdaptation?.cancel(); screenAdaptation = nil
         reportedScreen = nil; primaryViewer = nil; pendingRestartReason = nil
-        pictureInPicture.stop(); keepAlive.stop(); skippedLocalVideo = false
-        hideFullscreen(); videoActions.isHidden = true; controlBar.isHidden = true
+        pictureInPicture.stop { [weak self] in
+            guard let self, !self.running else { return }
+            self.keepAlive.stop()
+            self.hideFullscreen()
+            self.videoSurface.reset()
+            self.inlineVideoContainer.isHidden = true
+        }
+        skippedLocalVideo = false
+        videoActions.isHidden = true; controlBar.isHidden = true
         displayedVideo = false; didRequestImmediatePiP = false
-        videoSurface.reset(); inlineVideoContainer.isHidden = true
         receiver.onListening = nil; bluetooth.stop(); sameDevice.stop(); controlBrowser.stop(); receiver.stop()
         receiverBrowser.stop()
         modeControl.isEnabled = true
@@ -2192,8 +2198,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if pausesLocalPreviewWhenInactive {
             receiver.setLocalVideoEnabled(false)
             skippedLocalVideo = true
-            pictureInPicture.stop()
-            videoSurface.suspendForExternalOutput()
+            pictureInPicture.stop { [weak self] in
+                guard let self, self.running, self.skippedLocalVideo else { return }
+                self.videoSurface.suspendForExternalOutput()
+            }
             log("极核仪表继续输出，手机预览已暂停；启用 BMS 卡片时使用兼容转码")
             return
         }
@@ -2208,6 +2216,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         receiver.setLocalVideoEnabled(true)
         if running { UIApplication.shared.isIdleTimerDisabled = true }
         resumeLocalVideo()
+        pictureInPicture.contentDidChange()
         pictureInPicture.sourceMayBeReady()
         if running, keepAliveSwitch.isOn { keepAlive.start() }
         if let reason = pendingRestartReason {

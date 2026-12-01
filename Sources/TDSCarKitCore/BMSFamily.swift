@@ -2,7 +2,23 @@ import Foundation
 
 /// Selected support levels follow maibms 6bbb5d6 (2026-11-20); identification is not protocol validation.
 public enum BMSFamily: String, CaseIterable, Codable {
-    case ant, yanyang, jikong, lanbao, jbd, luxing
+    case ant, yanyang, jikong, lanbao, jbd, luxing, dl, xiaoha
+    public enum Category: String, CaseIterable {
+        case protectionBoard, meter
+        public var title: String { self == .protectionBoard ? CWL("保护板") : CWL("电量计") }
+        public var families: [BMSFamily] {
+            switch self {
+            case .protectionBoard: [.ant, .jikong, .yanyang, .jbd, .xiaoha]
+            case .meter: [.lanbao, .luxing, .dl]
+            }
+        }
+    }
+    public var category: Category {
+        switch self {
+        case .lanbao, .luxing, .dl: .meter
+        default: .protectionBoard
+        }
+    }
     public var title: String {
         switch self {
         case .ant: return CWL("蚂蚁保护板")
@@ -10,7 +26,9 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .jikong: return CWL("极空保护板")
         case .lanbao: return CWL("蓝宝电量计")
         case .luxing: return CWL("陆行电量计")
+        case .dl: return CWL("电岭电量计")
         case .jbd: return CWL("嘉佰达保护板")
+        case .xiaoha: return CWL("小哈锂电（广播电量）")
         }
     }
     public var shortName: String {
@@ -20,7 +38,9 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .jikong: CWL("极空")
         case .lanbao: CWL("蓝宝")
         case .luxing: CWL("陆行")
+        case .dl: CWL("电岭")
         case .jbd: CWL("嘉佰达")
+        case .xiaoha: CWL("小哈")
         }
     }
     public var protocolDescription: String {
@@ -30,10 +50,12 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .jikong: "JK02 24S / 32S、JK04"
         case .lanbao: "FA50 双表"
         case .luxing: "EM2APP / EM02 · FC03"
+        case .dl: "DL-BMS · 本地握手 / FC17"
         case .jbd: "JBD 经典 BLE / DD"
+        case .xiaoha: "HBB 名称广播电量"
         }
     }
-    public var supportsGATT: Bool { true }
+    public var supportsGATT: Bool { self != .xiaoha }
     public var supportDescription: String {
         switch self {
         case .ant: return CWL("只读实时帧；沿用已验证的 ANT 通道。")
@@ -41,6 +63,8 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .jikong: return CWL("JK02 24S / 32S；JK04 仅单体、总压和均衡，不提供电流或 SOC。")
         case .lanbao: return CWL("FA50 双表及中继信息；没有逐串网格、MOS 或 SOH。匹配码可在本机配置。")
         case .luxing: return CWL("EM2APP / EM02 只读：自测总压、电流、功率、SOC、最多 30 串、有效温度和中继信息。剩余容量按 SOC × 额定容量计算；不提供保护控制或 SOH。待真机验证。")
+        case .dl: return CWL("电岭电量计（DL-BMS）只读：本地加密握手、总压、电流、功率、电量、容量、最多 32 串、温度及压差；循环信息随设备布局提供。具体电岭型号待真机验证，不提供参数或保护控制。")
+        case .xiaoha: return CWL("仅 HBB…SOCxxx 广播电量；没有已确认的 GATT 直连协议。仅显示电量，不提供总压、电流、容量、温度或单体。后台广播更新受 iOS 限制，超时清空旧值。")
         case .jbd: return CWL("经典 DD 只读；需要登录的模块可填写自己的密码与真实 MAC，不修改设备密码。")
         }
     }
@@ -58,11 +82,19 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .yanyang: return [.init("FFE0", "FFE2", "FFE1"), .init("FFE0", "FFE1", "FFE1"),
             .init("FEE9", "D44BC439-ABFD-45A2-B575-925416129600", "FEE1"),
             .init("FEE9", "8EC90001-F315-4F60-9FB8-838830DAEA50", "8EC90002-F315-4F60-9FB8-838830DAEA50")]
+        case .xiaoha: return []
+        case .dl: return [.init("FFE0", "FFE1", "FFE2")]
         case .lanbao, .luxing: return [.init("FFE0", "FFE2", "FFE1")]
         case .jbd: return [.init("FF00", "FF02", "FF01"), .init("FFE0", "FFE1", "FFE1")]
         }
     }
-    public static func identify(name: String, services: [String] = [], manufacturerID: UInt16? = nil) -> Self? {
+    public static func advertisedSOC(_ name: String) -> Int? {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard n.range(of: "^HBB[0-9]+SOC[0-9]{3}$", options: .regularExpression) != nil,
+              let value = Int(n.suffix(3)), value <= 100 else { return nil }
+        return value
+    }
+    public static func identify(name: String, services: [String] = [], manufacturerID: UInt16? = nil, manufacturerData: Data? = nil) -> Self? {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !n.hasPrefix("CJ01") else { return nil }
         if n.range(of: "^BT[0-9]+$", options: .regularExpression) != nil { return .yanyang }
@@ -76,6 +108,12 @@ public enum BMSFamily: String, CaseIterable, Codable {
         if has("FF00") { return .jbd }
         if has("FEE9") { return .yanyang }
         if has("FFE0"), (manufacturerID == 0x0b65 || manufacturerID == 0x4b4a) { return .jikong }
+        // Existing name and service classifications take precedence over DL advertisement matching.
+        if n.hasPrefix("DL-BMS") { return .dl }
+        // iOS data includes the two-byte company ID; never identify from FFE0 alone.
+        if manufacturerID == 0x6c64, let manufacturerData,
+           Array(manufacturerData.prefix(6)) == [0x64, 0x6c, 0x6b, 0x6a, 0x6d, 0x6b] { return .dl }
+        if advertisedSOC(n) != nil || n.hasPrefix("小哈锂电") || n.hasPrefix("小哈智电") { return .xiaoha }
         return nil // FFE0 and Nordic UART alone never select a protocol.
     }
 }

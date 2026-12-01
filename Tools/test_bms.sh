@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the pure Swift BMS decoder and statistics tests without UIKit, CoreBluetooth or CryptoKit.
+# Run the pure Swift BMS decoder and statistics tests without UIKit or CoreBluetooth; DL uses the native C crypto bridge.
 set -euo pipefail
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
 if ! command -v swift >/dev/null 2>&1; then
@@ -10,10 +10,11 @@ bms_test_dir="$(mktemp -d "${TMPDIR:-/tmp}/carwithin-bms-tests.XXXXXX")"
 trap 'rm -rf "$bms_test_dir"' EXIT
 mkdir -p "$bms_test_dir/Sources/TDSCarKitCore" "$bms_test_dir/Tests/TDSCarKitCoreTests"
 cp "$project_root/Sources/TDSCarKitCore/Localization.swift" "$bms_test_dir/Sources/TDSCarKitCore/"
-for name in BMSFamily BMSFieldCapabilities BMSExperience BMSReadOnlyProtocol BMSJBDJK BMSYanYang BMSLanbao BMSLuXing; do
+cp -R "$project_root/Sources/CTDSCarKitCrypto" "$bms_test_dir/Sources/"
+for name in BMSFamily BMSFieldCapabilities BMSExperience BMSReadOnlyProtocol BMSJBDJK BMSYanYang BMSLanbao BMSLuXing BMSDL BMSXiaohaAdvertisement; do
     cp "$project_root/Sources/TDSCarKitCore/$name.swift" "$bms_test_dir/Sources/TDSCarKitCore/"
 done
-for name in MultibrandBMSTests BMSLuXingTests BMSRecordingCoverageTests; do
+for name in MultibrandBMSTests BMSLuXingTests BMSRecordingCoverageTests BMSDLTests BMSCapacityTests BMSXiaohaTests; do
     cp "$project_root/Tests/TDSCarKitCoreTests/$name.swift" "$bms_test_dir/Tests/TDSCarKitCoreTests/"
 done
 cp "$project_root/Sources/TDSCarKitCore/ANTBMSProtocol.swift" "$bms_test_dir/Sources/TDSCarKitCore/"
@@ -28,7 +29,8 @@ cat > "$bms_test_dir/Package.swift" <<'PACKAGE'
 // swift-tools-version: 5.9
 import PackageDescription
 let package = Package(name: "ANTBMSProtocolValidation", targets: [
-    .target(name: "TDSCarKitCore"),
+    .target(name: "CTDSCarKitCrypto", linkerSettings: [.linkedFramework("Security", .when(platforms: [.macOS]))]),
+    .target(name: "TDSCarKitCore", dependencies: ["CTDSCarKitCrypto"]),
     .testTarget(name: "TDSCarKitCoreTests", dependencies: ["TDSCarKitCore"])
 ])
 PACKAGE
