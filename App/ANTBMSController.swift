@@ -471,8 +471,8 @@ final class ANTBMSController: NSObject {
                 .action("精简：电量、总压、压差", icon: ("minus.circle", .systemBlue)) { [unowned self] in
                     self.applyBMSCardPreset(ANTBMSCardConfiguration.compactFields)
                 },
-                .action("完整：显示八项独立数据", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
-                    self.applyBMSCardPreset(ANTBMSCardConfiguration.Field.allCases.filter { $0 != .capacitySummary })
+                .action("完整：显示全部七项", icon: ("square.grid.2x2", .systemBlue)) { [unowned self] in
+                    self.applyBMSCardPreset(ANTBMSCardConfiguration.Field.allCases)
                 }
             ]))
             let fields = ANTBMSCardConfiguration.Field.allCases.compactMap { field -> SettingsRow? in

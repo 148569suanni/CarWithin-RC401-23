@@ -24,16 +24,13 @@ public struct BMSFieldCapabilities: Equatable {
     }
     public static func fields(in reading: ANTBMSReading) -> Set<Field> {
         var fields = Set<Field>()
-        for field in [Field.charge, .voltage, .current, .power, .capacity, .remaining] where reading.available.contains(field.rawValue) {
+        for field in [Field.charge, .voltage, .current, .power] where reading.available.contains(field.rawValue) {
             fields.insert(field)
         }
         if reading.maximumTemperature != nil { fields.insert(.temperature) }
         if reading.reportedCellDelta != nil || reading.cells.compactMap({ $0 }).count >= 2 { fields.insert(.cellDelta) }
-        // Capacity is only reported when the protocol supplies both values;
-        // otherwise the card shows --/--Ah instead of a misleading zero.
-        // 只有协议同时提供总容量和剩余容量时才认为该字段可用，
-        // 否则卡片显示 --/--Ah，不会把缺失值当成 0。
-        if reading.available.contains("capacity"), reading.available.contains("remaining") {
+        // Either reported component makes the combined field useful.
+        if reading.available.contains("capacity") || reading.available.contains("remaining") {
             fields.insert(.capacitySummary)
         }
         return fields
@@ -54,8 +51,8 @@ public struct BMSFieldCapabilities: Equatable {
     private static func excluded(family: BMSFamily, variant: String?) -> Set<Field> {
         switch family {
         case .xiaoha: return Set(Field.allCases).subtracting([.charge])
-        case .jikong where variant == "JK04": return [.charge, .current, .power, .temperature, .capacity, .remaining, .capacitySummary]
-        case .yanyang where variant == "旧 A": return [.charge, .current, .power, .capacity, .remaining, .capacitySummary]
+        case .jikong where variant == "JK04": return [.charge, .current, .power, .temperature, .capacitySummary]
+        case .yanyang where variant == "旧 A": return [.charge, .current, .power, .capacitySummary]
         default: return []
         }
     }
@@ -67,8 +64,10 @@ public struct BMSFieldCapabilities: Equatable {
     public func explanation(of field: Field, reading: ANTBMSReading?) -> String {
         switch availability(of: field, reading: reading) {
         case .available:
-            if field == .capacity { return "设备提供的额定或配置容量，不代表实测健康容量" }
-            if field == .remaining { return reading?.extraDetails["剩余容量来源"] ?? "设备报告的剩余容量" }
+            if field == .capacitySummary {
+                let source = reading?.extraDetails["剩余容量来源"] ?? "设备报告的剩余容量"
+                return source + "；总容量为设备额定或配置容量，不代表实测健康容量"
+            }
             if field == .cellDelta {
                 return reading?.reportedCellDelta != nil ? "设备报告压差" : "按有效逐串电压计算"
             }
@@ -79,7 +78,7 @@ public struct BMSFieldCapabilities: Equatable {
         }
     }
     public var recommendedFields: [Field] {
-        let order: [Field] = [.charge, .voltage, .current, .temperature, .cellDelta, .power, .capacity, .remaining]
+        let order: [Field] = [.charge, .voltage, .current, .temperature, .cellDelta, .power, .capacitySummary]
         if !observed.isEmpty { return Array(order.filter { observed.contains($0) }.prefix(4)) }
         if family == .xiaoha { return [.charge] }
         if family == .jikong { return [.voltage, .cellDelta] }

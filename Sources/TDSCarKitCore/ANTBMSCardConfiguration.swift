@@ -4,7 +4,7 @@ import Foundation
 /// Shared card content and scale for the phone and instrument video.
 public struct ANTBMSCardConfiguration: Equatable, Sendable {
     public enum Field: String, CaseIterable, Sendable {
-        case charge, voltage, temperature, current, power, cellDelta, capacity, remaining, capacitySummary
+        case charge, voltage, temperature, current, power, cellDelta, capacitySummary
 
         public var title: String {
             switch self {
@@ -14,17 +14,18 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             case .current: "电流"
             case .power: "功率"
             case .cellDelta: "单体压差"
-            case .capacity: "总容量"
-            case .remaining: "剩余容量"
             case .capacitySummary: "剩余 / 总容量"
             }
         }
 
+        /// Format each component independently: missing is not a reported zero.
+        public static func capacityValue(_ reading: ANTBMSReading) -> String {
+            let remaining = reading.available.contains("remaining") ? String(format: "%.2f", reading.remainingAh) : "--"
+            let total = reading.available.contains("capacity") ? String(format: "%.1f", reading.capacityAh) : "--"
+            return remaining + "/" + total
+        }
+
         public func text(_ reading: ANTBMSReading) -> String {
-            if self == .capacity || self == .remaining {
-                guard reading.available.contains(rawValue) else { return "--Ah" }
-                return String(format: "%.2fAh", self == .capacity ? reading.capacityAh : reading.remainingAh)
-            }
             if [.charge, .voltage, .current, .power].contains(self), !reading.available.contains(rawValue) {
                 return self == .charge ? "--%" : self == .voltage ? "--V" : self == .current ? "--A" : "--W"
             }
@@ -34,17 +35,9 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             case .temperature: return reading.maximumTemperature.map { String(format: "%.0f°C", $0) } ?? "--°C"
             case .current: return String(format: "%+.1fA", reading.current)
             case .power: return "\(reading.power)W"
-            case .capacity, .remaining: return "--Ah" // Handled above with explicit availability.
             case .cellDelta: return "压差 " + (reading.cellDelta.map { String(format: "%.0fmV", $0 * 1000) } ?? "--mV")
             case .capacitySummary:
-                // ANT BMS already parses capacityAh (total) and remainingAh
-                // (current) from the protocol. Show remaining/total in the
-                // compact form requested for the dashboard card.
-                // ANT 协议已解析总容量 capacityAh 与当前容量 remainingAh；
-                // 按小程序样式显示「当前/总容量」，例如 116.79/210.0A。
-                guard reading.available.contains("capacity"),
-                      reading.available.contains("remaining") else { return "--/--Ah" }
-                return String(format: "%.2f/%.1fAh", reading.remainingAh, reading.capacityAh)
+                return Self.capacityValue(reading) + "Ah"
             }
         }
     }
@@ -91,7 +84,7 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             switch self {
             case .riding: [.charge, .voltage, .power]
             case .monitoring: [.charge, .voltage, .temperature, .cellDelta]
-            case .charging: [.charge, .current, .power, .temperature, .capacity, .remaining]
+            case .charging: [.charge, .current, .power, .temperature, .capacitySummary]
             }
         }
     }
@@ -145,7 +138,10 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
         } else { customAnchor = nil }
         mode = modeRawValue.flatMap(Mode.init(rawValue:)) ?? .custom
         var seen = Set<Field>()
-        let normalized = (savedFields?.compactMap(Field.init(rawValue:)) ?? Self.legacyFields)
+        let normalized = (savedFields?.compactMap { raw -> Field? in
+            if raw == "capacity" || raw == "remaining" { return .capacitySummary }
+            return Field(rawValue: raw)
+        } ?? Self.legacyFields)
             .filter { seen.insert($0).inserted }
         fields = normalized.isEmpty ? Self.legacyFields : normalized
         size = sizeRawValue.flatMap(Size.init(rawValue:)) ?? .medium
