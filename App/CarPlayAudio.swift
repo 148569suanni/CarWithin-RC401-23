@@ -117,24 +117,42 @@ final class CarPlayAudio {
                 retryPlaybackAt = now + 0.5
                 #if os(iOS)
                 let session = AVAudioSession.sharedInstance()
-                let needsDuplexCategory = microphone != nil || Self.hasSpeakerOverride
-                var options: AVAudioSession.CategoryOptions = needsDuplexCategory ? [.defaultToSpeaker] : []
+                // 媒体流只开放 A2DP（音乐音质）；HFP 是通话音质，仅在需要麦克风的语音流才启用。
+                var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP]
+                if microphone != nil {
+                    options.insert(.allowBluetoothHFP)
+                    options.insert(.allowBluetooth)
+                }
                 if BackgroundKeepAlive.holdsAudioSession { options.insert(.mixWithOthers) }
-                let category: AVAudioSession.Category = needsDuplexCategory ? .playAndRecord : .playback
+                let category: AVAudioSession.Category = .playAndRecord
                 if session.category != category || session.mode != .default || session.categoryOptions != options {
                     try session.setCategory(category, mode: .default, options: options)
                 }
                 try session.setActive(true)
-                if session.currentRoute.outputs.contains(where: { $0.portType == .carAudio }) {
+                let bluetoothPorts: [AVAudioSession.Port] = [.bluetoothA2DP, .bluetoothLE, .bluetoothHFP]
+                let bluetoothOutput = session.currentRoute.outputs.first { bluetoothPorts.contains($0.portType) }
+                if let bluetoothOutput {
+                    Self.hasSpeakerOverride = false
+                    try? session.overrideOutputAudioPort(.none)
+                    onLog?(CWL("音频输出到蓝牙：{1}", [bluetoothOutput.portName]))
+                } else if session.currentRoute.outputs.contains(where: { $0.portType == .carAudio }) {
                     // In the same-device session CarAudio is our own virtual CarPlay receiver.
                     // Feeding decoded audio back into that route leaves the physical speaker silent.
-                    if session.category != .playAndRecord {
-                        try session.setCategory(.playAndRecord, mode: .default, options: options.union(.defaultToSpeaker))
-                    }
                     do {
                         try session.overrideOutputAudioPort(.speaker)
                         Self.hasSpeakerOverride = true
                         onLog?(CWL("本机音频避开 CarPlay 路由，改用 iPhone 扬声器"))
+                        // 系统可能稍后才把头盔切上来：再等 0.8 秒复查一次，切到蓝牙就让出。
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                            guard let self else { return }
+                            let live = AVAudioSession.sharedInstance()
+                            guard let bt = live.currentRoute.outputs.first(where: {
+                                bluetoothPorts.contains($0.portType)
+                            }) else { return }
+                            try? live.overrideOutputAudioPort(.none)
+                            Self.hasSpeakerOverride = false
+                            self.onLog?(CWL("音频输出已切换到蓝牙：{1}", [bt.portName]))
+                        }
                     } catch {
                         Self.deactivateSessionIfIdle()
                         throw error
