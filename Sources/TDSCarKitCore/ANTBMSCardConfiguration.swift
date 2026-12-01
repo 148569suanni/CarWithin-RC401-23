@@ -3,7 +3,7 @@ import Foundation
 /// Shared card content and scale for the phone and instrument video.
 public struct ANTBMSCardConfiguration: Equatable, Sendable {
     public enum Field: String, CaseIterable, Sendable {
-        case charge, voltage, temperature, current, power, cellDelta
+        case charge, voltage, temperature, current, power, cellDelta, capacitySummary
 
         public var title: String {
             switch self {
@@ -13,6 +13,7 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             case .current: "电流"
             case .power: "功率"
             case .cellDelta: "单体压差"
+            case .capacitySummary: "剩余 / 总容量"
             }
         }
 
@@ -27,6 +28,15 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
             case .current: return String(format: "%+.1fA", reading.current)
             case .power: return "\(reading.power)W"
             case .cellDelta: return "压差 " + (reading.cellDelta.map { String(format: "%.0fmV", $0 * 1000) } ?? "--mV")
+            case .capacitySummary:
+                // ANT BMS already parses capacityAh (total) and remainingAh
+                // (current) from the protocol. Show remaining/total in the
+                // compact form requested for the dashboard card.
+                // ANT 协议已解析总容量 capacityAh 与当前容量 remainingAh；
+                // 按小程序样式显示「当前/总容量」，例如 116.79/210.0A。
+                guard reading.available.contains("capacity"),
+                      reading.available.contains("remaining") else { return "--/--Ah" }
+                return String(format: "%.2f/%.1fAh", reading.remainingAh, reading.capacityAh)
             }
         }
     }
@@ -53,6 +63,7 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
     }
 
     public static let compactFields: [Field] = [.charge, .voltage, .cellDelta]
+    private static let defaultFields: [Field] = [.charge, .voltage, .temperature, .current, .power, .cellDelta]
     public private(set) var fields: [Field]
     public var size: Size
     public var position: Position
@@ -62,9 +73,9 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
     public init(savedFields: [String]? = nil, sizeRawValue: Int? = nil,
                 positionRawValue: Int? = nil, backgroundRawValue: Int? = nil) {
         var seen = Set<Field>()
-        let normalized = (savedFields?.compactMap(Field.init(rawValue:)) ?? Field.allCases)
+        let normalized = (savedFields?.compactMap(Field.init(rawValue:)) ?? Self.defaultFields)
             .filter { seen.insert($0).inserted }
-        fields = normalized.isEmpty ? Field.allCases : normalized
+        fields = normalized.isEmpty ? Self.defaultFields : normalized
         size = sizeRawValue.flatMap(Size.init(rawValue:)) ?? .medium
         position = positionRawValue.flatMap(Position.init(rawValue:)) ?? .topRight
         background = backgroundRawValue.flatMap(Background.init(rawValue:)) ?? .standard
