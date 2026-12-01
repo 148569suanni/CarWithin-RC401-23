@@ -9,7 +9,7 @@ struct BMSCardDisplaySmoke {
         var reading = ANTBMSReading(voltage: 82.78, current: -12.3, power: -1018, stateOfCharge: 78,
             stateOfHealth: nil, stateCode: 2, capacityAh: 170, remainingAh: 131.92,
             cells: [4.100, 4.106], temperatures: [24], mosTemperature: nil, protectionBits: 0, warningBits: 0)
-        reading.family = .dl
+        reading.family = .ant
         let directory = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath: $0, isDirectory: true) }
         if let directory { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         var classic = ANTBMSCardConfiguration()
@@ -57,6 +57,9 @@ struct BMSCardDisplaySmoke {
         precondition(ANTBMSCardConfiguration.Field.remaining.displayMetric(sparse).value == "--")
         precondition(ANTBMSCardConfiguration.Field.charge.displayMetric(reading).value == "78")
         try save(try require(BMSCardRenderer.render(sparse, configuration: classic)), "missing-fields", in: directory)
+        let legacyLoss = try require(BMSCardRenderer.render(nil, configuration: classic, status: "BMS 数据已过期"))
+        precondition(legacyLoss.height == 122)
+        classic.lossDisplay = .compact
         let compact = try require(BMSCardRenderer.render(nil, configuration: classic))
         precondition(compact.height == 64)
         try save(compact, "disconnected", in: directory)

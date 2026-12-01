@@ -79,8 +79,14 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
         public var title: String { self == .classic ? "经典两行" : "大字卡片" }
     }
     public enum LossDisplay: Int, CaseIterable, Sendable {
-        case compact, hidden
-        public var title: String { self == .compact ? "紧凑提示" : "隐藏卡片" }
+        case compact, hidden, legacy
+        public var title: String {
+            switch self {
+            case .compact: "紧凑提示"
+            case .hidden: "隐藏卡片"
+            case .legacy: "连接状态"
+            }
+        }
     }
     public enum Scene: String, CaseIterable, Sendable {
         case riding, monitoring, charging
@@ -128,7 +134,6 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
     public var mode: Mode
     public static let legacyFields: [Field] = [.charge, .voltage, .temperature, .current, .power, .cellDelta]
     public static let compactFields: [Field] = [.charge, .voltage, .cellDelta]
-    private static let defaultFields: [Field] = [.charge, .voltage, .temperature, .current, .power, .cellDelta]
     public private(set) var fields: [Field]
     public var size: Size
     public var position: Position
@@ -140,15 +145,15 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
                 styleRawValue: Int? = nil, lossDisplayRawValue: Int? = nil,
                 anchorX: Double? = nil, anchorY: Double? = nil) {
         style = styleRawValue.flatMap(Style.init(rawValue:)) ?? .classic
-        lossDisplay = lossDisplayRawValue.flatMap(LossDisplay.init(rawValue:)) ?? .compact
+        lossDisplay = lossDisplayRawValue.flatMap(LossDisplay.init(rawValue:)) ?? .legacy
         if let anchorX, let anchorY, anchorX.isFinite, anchorY.isFinite {
             customAnchor = Anchor(x: anchorX, y: anchorY)
         } else { customAnchor = nil }
         mode = modeRawValue.flatMap(Mode.init(rawValue:)) ?? .custom
         var seen = Set<Field>()
-        let normalized = (savedFields?.compactMap(Field.init(rawValue:)) ?? Self.defaultFields)
+        let normalized = (savedFields?.compactMap(Field.init(rawValue:)) ?? Self.legacyFields)
             .filter { seen.insert($0).inserted }
-        fields = normalized.isEmpty ? Self.defaultFields : normalized
+        fields = normalized.isEmpty ? Self.legacyFields : normalized
         size = sizeRawValue.flatMap(Size.init(rawValue:)) ?? .medium
         position = positionRawValue.flatMap(Position.init(rawValue:)) ?? .topRight
         background = backgroundRawValue.flatMap(Background.init(rawValue:)) ?? .standard

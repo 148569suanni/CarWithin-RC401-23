@@ -4,13 +4,18 @@ import Foundation
 
 /// Bitmap renderer shared by the phone and every instrument. No simulated values enter this path.
 enum BMSCardRenderer {
-    static func render(_ reading: ANTBMSReading?, configuration: ANTBMSCardConfiguration) -> CGImage? {
+    static func lossLines(status: String) -> [String] {
+        ["BMS · 无实时数据", ["过期", "断开", "重连"].contains(where: status.contains)
+            ? "连接失联，等待恢复" : "等待电池数据"]
+    }
+
+    static func render(_ reading: ANTBMSReading?, configuration: ANTBMSCardConfiguration, status: String = "") -> CGImage? {
         if reading == nil, configuration.lossDisplay == .hidden { return nil }
         let fields = configuration.fields
         let secondaryCount = max(0, fields.count - 1)
         let rows = secondaryCount <= 2 ? secondaryCount : (secondaryCount + 1) / 2
         let height: Int
-        if reading == nil { height = 64 }
+        if reading == nil { height = configuration.lossDisplay == .legacy ? 122 : 64 }
         else if configuration.style == .classic { height = fields.count <= 3 ? 72 : 122 }
         else { height = max(190, 64 + rows * 66) }
         guard let context = CGContext(data: nil, width: 640, height: height, bitsPerComponent: 8, bytesPerRow: 2560,
@@ -41,7 +46,13 @@ enum BMSCardRenderer {
             context.restoreGState()
         }
         guard let reading else {
-            text("电池 · 无实时数据", CGRect(x: 20, y: 12, width: 600, height: 44), size: 32, color: muted)
+            if configuration.lossDisplay == .legacy {
+                for (index, line) in lossLines(status: status).enumerated() {
+                    text(line, CGRect(x: 18, y: 12 + index * 50, width: 604, height: 48), size: 36)
+                }
+            } else {
+                text("电池 · 无实时数据", CGRect(x: 20, y: 12, width: 600, height: 44), size: 32, color: muted)
+            }
             return context.makeImage()
         }
         if configuration.style == .classic {
@@ -85,6 +96,9 @@ extension ANTBMSCardConfiguration.Field {
         case .power:
             guard available.contains("power") else { return ("--", "W") }
             return abs(Double(reading.power)) >= 1000 ? (String(format: "%.2f", Double(reading.power) / 1000), "kW") : (String(reading.power), "W")
+        case .capacitySummary:
+            let summary = text(reading)
+            return (String(summary.dropLast(2)), "Ah")
         case .capacity: return (available.contains("capacity") ? String(format: "%.2f", reading.capacityAh) : "--", "Ah")
         case .remaining: return (available.contains("remaining") ? String(format: "%.2f", reading.remainingAh) : "--", "Ah")
         case .temperature: return (reading.maximumTemperature.map { String(format: "%.0f", $0) } ?? "--", "°C")

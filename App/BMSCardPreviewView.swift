@@ -29,7 +29,7 @@ final class BMSCardPreviewView: UIView, UIGestureRecognizerDelegate {
         var previewReading = reading ?? Self.example
         if reading == nil, let family { previewReading.family = family }
         let text = configuration.lines(for: previewReading)
-        if renderedText != text || renderedState != previewReading.stateCode || renderedHasState != previewReading.available.contains("state") || renderedConfiguration?.style != configuration.style || renderedConfiguration?.background != configuration.background {
+        if renderedText != text || renderedState != previewReading.stateCode || renderedHasState != previewReading.available.contains("state") || renderedConfiguration?.fields != configuration.fields || renderedConfiguration?.style != configuration.style || renderedConfiguration?.background != configuration.background {
             renderedText = text; renderedConfiguration = configuration
             renderedState = previewReading.stateCode; renderedHasState = previewReading.available.contains("state")
             image = BMSOverlayPresenter.preview(previewReading, configuration: configuration)

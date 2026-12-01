@@ -100,7 +100,7 @@ final class ANTBMSController: NSObject {
         }, for: .valueChanged)
         bmsLossControl.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            self.bmsCardConfiguration.lossDisplay = ANTBMSCardConfiguration.LossDisplay(rawValue: self.bmsLossControl.selectedSegmentIndex) ?? .compact
+            self.bmsCardConfiguration.lossDisplay = ANTBMSCardConfiguration.LossDisplay(rawValue: self.bmsLossControl.selectedSegmentIndex) ?? .legacy
             self.saveBMSCardConfiguration()
         }, for: .valueChanged)
         bmsCardPreview.onMove = { [weak self] anchor in

@@ -47,10 +47,10 @@ final class BMSOverlayPresenter {
             return
         }
         let text = reading.map { configuration.lines(for: $0).joined(separator: "\n") + "|\($0.stateCode)|\($0.available.contains("state"))" }
-            ?? "电池 · 无实时数据"
+            ?? (configuration.lossDisplay == .legacy ? BMSCardRenderer.lossLines(status: status).joined(separator: "\n") : "电池 · 无实时数据")
         let changed = text != cachedText || cachedConfiguration != configuration || surface.isHidden
-        if text != cachedText || cachedConfiguration?.style != configuration.style || cachedConfiguration?.background != configuration.background {
-            cachedImage = BMSCardRenderer.render(reading, configuration: configuration)
+        if text != cachedText || cachedConfiguration?.fields != configuration.fields || cachedConfiguration?.style != configuration.style || cachedConfiguration?.background != configuration.background || cachedConfiguration?.lossDisplay != configuration.lossDisplay {
+            cachedImage = BMSCardRenderer.render(reading, configuration: configuration, status: status)
             surface.imageView.image = cachedImage.map { UIImage(cgImage: $0) }
             surface.imageView.accessibilityValue = reading.map { configuration.lines(for: $0).joined(separator: "，") } ?? "无实时数据"
         }

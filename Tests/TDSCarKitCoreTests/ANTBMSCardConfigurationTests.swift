@@ -97,7 +97,7 @@ final class ANTBMSCardConfigurationTests: XCTestCase {
 
     func testNewPreferencesPreserveLegacyDefaultsAndInvalidValues() {
         let legacy = ANTBMSCardConfiguration()
-        XCTAssertEqual(legacy.style, .classic); XCTAssertEqual(legacy.lossDisplay, .compact)
+        XCTAssertEqual(legacy.style, .classic); XCTAssertEqual(legacy.lossDisplay, .legacy)
         XCTAssertNil(legacy.customAnchor)
         let invalid = ANTBMSCardConfiguration(styleRawValue: 99, lossDisplayRawValue: 99, anchorX: .nan, anchorY: 0.5)
         XCTAssertEqual(invalid, legacy)

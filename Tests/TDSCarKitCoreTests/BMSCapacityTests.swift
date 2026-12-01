@@ -4,14 +4,14 @@ import XCTest
 final class BMSCapacityTests: XCTestCase {
     func testReportedZeroRemainsAvailableAndMissingDataRemainsUnknown() {
         var values = BMSValues(); values.capacity = 170; values.remaining = 0
-        let reading = values.reading(.dl)
-        var capabilities = BMSFieldCapabilities(family: .dl)
+        let reading = values.reading(.ant)
+        var capabilities = BMSFieldCapabilities(family: .ant)
         capabilities.observe(reading)
         XCTAssertEqual(capabilities.availability(of: .capacity, reading: reading), .available)
         XCTAssertEqual(capabilities.availability(of: .remaining, reading: reading), .available)
         XCTAssertEqual(ANTBMSCardConfiguration.Field.capacity.text(reading), "170.00Ah")
         XCTAssertEqual(ANTBMSCardConfiguration.Field.remaining.text(reading), "0.00Ah")
-        let missing = BMSValues().reading(.dl)
+        let missing = BMSValues().reading(.ant)
         XCTAssertEqual(capabilities.availability(of: .remaining, reading: missing), .temporarilyMissing)
         XCTAssertEqual(ANTBMSCardConfiguration.Field.remaining.text(missing), "--Ah")
         XCTAssertEqual(capabilities.availability(of: .remaining, reading: nil), .temporarilyMissing)
