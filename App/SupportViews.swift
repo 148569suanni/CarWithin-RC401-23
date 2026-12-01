@@ -185,8 +185,22 @@ final class ContributionsViewController: UITableViewController {
             } else {
                 let person = people[indexPath.row]
                 if person.github != nil { cell.accessoryType = .disclosureIndicator; cell.selectionStyle = .default }
-                content.text = person.github.map { person.name == $0 ? person.name : "\(person.name) · @\($0)" } ?? person.name
-                content.secondaryText = people[indexPath.row].contribution
+                let prefersLargerText = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+                if prefersLargerText {
+                    content.text = person.name
+                    content.secondaryText = person.contribution
+                } else {
+                    let font = UIFont.preferredFont(forTextStyle: .subheadline)
+                    let line = NSMutableAttributedString(string: person.name,
+                        attributes: [.font: UIFont.systemFont(ofSize: font.pointSize, weight: .semibold), .foregroundColor: UIColor.label])
+                    line.append(NSAttributedString(string: " · " + person.contribution,
+                        attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel]))
+                    content.textProperties.numberOfLines = 1
+                    content.textProperties.lineBreakMode = .byTruncatingTail
+                    content.attributedText = line
+                }
+                cell.accessibilityLabel = person.name + "，" + person.contribution
+                if person.github != nil { cell.accessibilityTraits.insert(.link) }
             }
         } else {
             content.text = CWL("联系作者")
