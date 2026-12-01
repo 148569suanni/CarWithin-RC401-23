@@ -1,6 +1,9 @@
 package com.example.carwithin
 
 import android.Manifest
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.util.Rational
@@ -9,6 +12,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.ViewConfiguration
+import kotlin.math.abs
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.os.Build
@@ -138,6 +149,9 @@ class MainActivity : ComponentActivity() {
     private var bound = false
     private var resumed by mutableStateOf(false)
     private var floatingPreview by mutableStateOf(false)
+    private val navigationPreferences by lazy { getSharedPreferences("android_navigation", MODE_PRIVATE) }
+    private var fullAmapEnabled by mutableStateOf(false)
+    private var fullMapPending by mutableStateOf(false)
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
@@ -218,6 +232,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        fullAmapEnabled = Build.VERSION.SDK_INT >= 29 && navigationPreferences.getBoolean("full_amap", false)
         enableEdgeToEdge()
         val savedHost = hostPreferences.getString("carlife_host", null)
         preferredHost = LocalCarLifeHost.entries.firstOrNull { it.name == savedHost }
@@ -267,6 +282,14 @@ class MainActivity : ComponentActivity() {
         val service = projection
         val state = service?.state?.collectAsState()?.value ?: ProjectionState()
         val pageState = rememberSaveableStateHolder()
+        LaunchedEffect(resumed, state.pictureReady, fullMapPending) {
+            if (resumed && state.pictureReady && fullMapPending && service != null) {
+                // Car+ can still bring its default navigation to the front after the first video frame.
+                delay(2_500)
+                openFullAmap(service, state.width, state.height)
+                fullMapPending = false
+            }
+        }
         val idle = service != null && !state.carLifeRunning && !state.outputRunning && !state.connecting
         fun check(manual: Boolean) {
             if (checking || downloadingUpdate != null || loadingRelease != null) return
@@ -339,7 +362,7 @@ class MainActivity : ComponentActivity() {
         if ((page == Page.FULLSCREEN || floatingPreview) && service != null) {
             Box(Modifier.fillMaxSize().background(UiColor(0xFF030819))) {
                 Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(state.width.toFloat() / state.height)) {
-                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { PreviewView(it, service) })
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView(it, service) })
                     val card by service.batteryCard.frame.collectAsState()
                     BatteryOverlay(card, Modifier.fillMaxSize())
                 }
@@ -534,6 +557,21 @@ class MainActivity : ComponentActivity() {
                                             if (state.model == InstrumentModel.BROWSER && state.browserSound) "Wi-Fi 伴音" else "手机输出") { page = Page.SOUND }
                                         Rule()
                                         Setting(Icons.Outlined.Build, Blue, "车辆名称与按钮") { page = Page.VEHICLE_NAME }
+                                    }
+                                    if (Build.VERSION.SDK_INT >= 29) {
+                                        Group("导航") {
+                                            Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "高德完整地图", trailing = {
+                                                Switch(fullAmapEnabled, onCheckedChange = { enabled ->
+                                                    fullAmapEnabled = enabled
+                                                    if (!enabled) fullMapPending = false
+                                                    navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
+                                                })
+                                            })
+                                            Text("适用于 OPPO Car+。启动后打开手机版高德，点左栏图标可返回当前导航。",
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                     Group("电池") {
                                         Setting(Icons.Outlined.CheckCircle, Green, "电池与 BMS") { page = Page.BATTERY }
@@ -789,6 +827,7 @@ class MainActivity : ComponentActivity() {
                         else {
                             val host = selectedHost
                             if (service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
+                                fullMapPending = fullAmapEnabled
                                 if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
                                 else host.launch(this@MainActivity, service::record)
                             }
@@ -846,7 +885,7 @@ class MainActivity : ComponentActivity() {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(state.width.toFloat() / state.height)
                     .clip(RoundedCornerShape(14.dp)).background(UiColor(0xFF080F24))) {
-                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { PreviewView(it, service) })
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView(it, service) })
                     val card by service.batteryCard.frame.collectAsState()
                     BatteryOverlay(card, Modifier.fillMaxSize())
                 }
@@ -1123,6 +1162,49 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun previewView(context: Context, service: ProjectionService) = PreviewView(context, service, { fullAmapEnabled }) {
+        if (!fullMapPending) {
+            val state = service.state.value
+            lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) }
+        }
+    }
+
+    private suspend fun openFullAmap(service: ProjectionService, width: Int, height: Int, resumeExisting: Boolean = false) {
+        if (Build.VERSION.SDK_INT < 29 || !fullAmapEnabled) return
+        val amap = if (resumeExisting) {
+            // The regular launcher brings the map task forward without ending current guidance.
+            packageManager.getLaunchIntentForPackage("com.autonavi.minimap")
+                ?.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) ?: return
+        } else {
+            Intent(Intent.ACTION_VIEW, Uri.parse("androidamap://rootmap?sourceApplication=CarWithin"))
+                .setPackage("com.autonavi.minimap").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (amap.resolveActivity(packageManager) == null) return
+        val displays = getSystemService(DisplayManager::class.java)
+        val tasks = getSystemService(ActivityManager::class.java)
+        repeat(8) {
+            if (!fullAmapEnabled || !service.state.value.pictureReady) return
+            val target = displays.displays.singleOrNull {
+                it.name == "Mirage_car_display" && it.mode.physicalWidth == width && it.mode.physicalHeight == height
+            }
+            if (target != null) {
+                val id = target.displayId
+                val opened = runCatching {
+                    check(tasks.isActivityStartAllowedOnDisplay(this, id, amap))
+                    startActivity(amap, ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle())
+                }.isSuccess
+                service.record(when {
+                    !opened -> "系统暂未允许在 Car+ 显示屏打开高德手机版"
+                    resumeExisting -> "Car+ 左栏已打开高德手机版"
+                    else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车"
+                })
+                return
+            }
+            delay(250)
+        }
+        service.record("未识别到与 CarLife 画面匹配的 Car+ 显示屏")
+    }
+
     override fun onDestroy() {
         if (bound) unbindService(connection)
         super.onDestroy()
@@ -1211,12 +1293,21 @@ internal fun Setting(
     }
 }
 
-private class PreviewView(context: Context, private val service: ProjectionService) :
+private class PreviewView(
+    context: Context,
+    private val service: ProjectionService,
+    private val fullAmapEnabled: () -> Boolean,
+    private val openAmap: () -> Unit,
+) :
     SurfaceView(context), SurfaceHolder.Callback {
     private var surface: android.view.Surface? = null
     private var dragging = false
     private var lastX = 0f
     private var lastY = 0f
+    private var dockDown: Pair<Float, Float>? = null
+    private var gesture = 0
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val ui = Handler(Looper.getMainLooper())
 
     init {
         holder.addCallback(this)
@@ -1231,6 +1322,7 @@ private class PreviewView(context: Context, private val service: ProjectionServi
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        gesture++
         cancelTouch()
         surface?.let(service::detachPreview)
         surface = null
@@ -1239,12 +1331,36 @@ private class PreviewView(context: Context, private val service: ProjectionServi
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                gesture++
+                if (fullAmapEnabled() && width > 0 && height > 0 && service.state.value.pictureReady &&
+                    AmapDock.isInSlot(event.x / width, event.y / height)) {
+                    dockDown = event.x to event.y
+                    parent.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
                 dragging = send(event, MotionEvent.ACTION_DOWN)
                 if (dragging) parent.requestDisallowInterceptTouchEvent(true)
                 return dragging
             }
-            MotionEvent.ACTION_MOVE -> if (dragging) send(event, MotionEvent.ACTION_MOVE)
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN -> {
+                val down = dockDown
+                if (down != null) {
+                    if (event.actionMasked == MotionEvent.ACTION_MOVE &&
+                        abs(event.x - down.first) <= touchSlop && abs(event.y - down.second) <= touchSlop) return true
+                    dockDown = null
+                    dragging = service.touch(MotionEvent.ACTION_DOWN, down.first / width, down.second / height)
+                }
+                if (dragging && event.actionMasked == MotionEvent.ACTION_MOVE) send(event, MotionEvent.ACTION_MOVE)
+            }
             MotionEvent.ACTION_UP -> {
+                val down = dockDown
+                if (down != null) {
+                    dockDown = null
+                    parent.requestDisallowInterceptTouchEvent(false)
+                    handleDockTap(down, event.x, event.y)
+                    performClick()
+                    return true
+                }
                 if (!dragging) return false
                 send(event, MotionEvent.ACTION_UP)
                 dragging = false
@@ -1262,6 +1378,38 @@ private class PreviewView(context: Context, private val service: ProjectionServi
 
     override fun performClick(): Boolean = super.performClick()
 
+    private fun handleDockTap(down: Pair<Float, Float>, x: Float, y: Float) {
+        val startX = down.first / width
+        val startY = down.second / height
+        val endX = x / width
+        val endY = y / height
+        fun forward() {
+            service.touch(MotionEvent.ACTION_DOWN, startX, startY)
+            service.touch(MotionEvent.ACTION_UP, endX, endY)
+        }
+        if (!AmapDock.isInSlot(endX, endY) || abs(x - down.first) > touchSlop || abs(y - down.second) > touchSlop) {
+            forward()
+            return
+        }
+
+        val serial = gesture
+        // Scale the whole video frame first. The decoder buffer size can differ from the view size.
+        val pixels = Bitmap.createBitmap(320, 150, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(this, pixels, { result ->
+                val isAmap = result == PixelCopy.SUCCESS && AmapDock.matches(
+                    pixels.getPixel(7, 40), pixels.getPixel(10, 44), pixels.getPixel(12, 46))
+                pixels.recycle()
+                if (gesture == serial && isAttachedToWindow && service.state.value.pictureReady) {
+                    if (isAmap && fullAmapEnabled()) openAmap() else forward()
+                }
+            }, ui)
+        } catch (_: IllegalArgumentException) {
+            pixels.recycle()
+            forward()
+        }
+    }
+
     private fun send(event: MotionEvent, action: Int): Boolean {
         if (width <= 0 || height <= 0) return false
         lastX = (event.x / width).coerceIn(0f, 1f)
@@ -1270,6 +1418,10 @@ private class PreviewView(context: Context, private val service: ProjectionServi
     }
 
     private fun cancelTouch() {
+        if (dockDown != null) {
+            dockDown = null
+            parent?.requestDisallowInterceptTouchEvent(false)
+        }
         if (dragging) {
             service.touch(MotionEvent.ACTION_UP, lastX, lastY)
             parent?.requestDisallowInterceptTouchEvent(false)

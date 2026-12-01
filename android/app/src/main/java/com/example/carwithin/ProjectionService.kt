@@ -45,6 +45,7 @@ internal data class ProjectionState(
     val connected: Boolean = false,
     val connecting: Boolean = false,
     val carLifeRunning: Boolean = false,
+    val pictureReady: Boolean = false,
     val width: Int = InstrumentOutput.WIDTH,
     val height: Int = InstrumentOutput.HEIGHT,
     val outputRunning: Boolean = false,
@@ -408,7 +409,7 @@ class ProjectionService : Service() {
         session.attach(previewSurface)
         val hostLabel = host?.title ?: "车联组件"
         val connectTimeout = if (host == LocalCarLifeHost.VIVO_JOVI) 60_000L else 45_000L
-        mutableState.update { it.copy(carLifeRunning = true, source = "等待 ${hostLabel} 的本机 CarLife 连接") }
+        mutableState.update { it.copy(carLifeRunning = true, pictureReady = false, source = "等待 ${hostLabel} 的本机 CarLife 连接") }
         receiver.execute { session.link.connect(connectTimeout) }
         if (state.value.model == InstrumentModel.BROWSER) startBrowser()
         if (output != null && !state.value.testPattern) session.enableInstrument(true)
@@ -477,7 +478,7 @@ class ProjectionService : Service() {
             mutableState.update { it.copy(output = "投屏已停止") }
         }
         session.close()
-        mutableState.update { it.copy(carLifeRunning = false, source = message) }
+        mutableState.update { it.copy(carLifeRunning = false, pictureReady = false, source = message) }
         record(message)
         releaseForegroundIfIdle()
     }
@@ -788,7 +789,10 @@ class ProjectionService : Service() {
                 pps = Avc.parameterSet(bytes, 8) ?: pps
                 if (key && sps != null && pps != null && !hasPicture) {
                     hasPicture = true
-                    dispatch { record("CarLife 已接收首个完整关键帧") }
+                    dispatch {
+                        mutableState.update { it.copy(pictureReady = true) }
+                        record("CarLife 已接收首个完整关键帧")
+                    }
                 }
                 browserAvc?.offer(bytes, key, sps, pps, width, height, lastPts)
                 surfaceDecoder.feed(bytes, key, sps, pps, lastPts, width, height)
