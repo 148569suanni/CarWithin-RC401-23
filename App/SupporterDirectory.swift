@@ -43,12 +43,21 @@ struct SupporterDirectory: Codable {
         let bundled = [
             Contributor(name: "yiquchangge1", contribution: "极核 SE+ 5/5.5 寸适配", category: "code", github: "yiquchangge1"),
             Contributor(name: "武汉", contribution: "极核 AE2 Pro 5 寸适配", category: "code", github: "yuliang-shuji"),
-            Contributor(name: "Boos4721", contribution: "多品牌 BMS 与九号／极核电池卡片", category: "code", github: "Boos4721"),
+            Contributor(name: "Boos4721", contribution: "多品牌 BMS、卡片布局、电岭只读与小哈广播电量", category: "code", github: "Boos4721"),
             Contributor(name: "扫毒单位", contribution: "春风 5/6.2 寸适配", category: "code", github: "SDDW007"),
             Contributor(name: "ranchen-love", contribution: "春风 5 寸协商、断线恢复与自动启动", category: "code", github: "ranchen-love"),
             Contributor(name: "飞扬大大", contribution: "极核 AE4i Pro+ 6.2 寸适配与实车测试", category: "code", github: "F31C-73BD"),
             Contributor(name: "ZaNgVVB", contribution: "九号 4.3 寸蓝牙配对与自动唤醒适配", category: "code", github: "ZaNgVVB"),
-            Contributor(name: "Margele", contribution: "九号本机车辆配对与自动导航的原始实现", category: "code", github: "Margele")
+            Contributor(name: "Margele", contribution: "九号本机车辆配对与自动导航的原始实现", category: "code", github: "Margele"),
+            Contributor(name: "chang797", contribution: "九号 4.3 寸心跳校验与失联停发", category: "code", github: "chang797"),
+            Contributor(name: "idkdnsnsjs", contribution: "自定义 CarPlay 显示区域", category: "code", github: "idkdnsnsjs"),
+            Contributor(name: "windinvade", contribution: "张雪 500RR 25／26 款实验预设", category: "code", github: "windinvade"),
+            Contributor(name: "ajian862813451", contribution: "ANT BMS 容量显示与极核实车测试", category: "code", github: "ajian862813451"),
+            Contributor(name: "yin8086", contribution: "本田 NS150LA 适配与实车测试", category: "code", github: "yin8086"),
+            Contributor(name: "gan-jibamao", contribution: "本田 NS125LA iOS 适配与实车测试", category: "code", github: "gan-jibamao"),
+            Contributor(name: "zs1211", contribution: "本田 NS125LA 协议资料", category: "research", github: "zs1211"),
+            Contributor(name: "DavidPisces", contribution: "画中画关闭后重开与恢复修复", category: "code", github: "DavidPisces"),
+            Contributor(name: "圖圖🚗📱", contribution: "首驱仪表适配与实车测试", category: "test")
         ]
         return bundled + contributors.filter { person in
             !bundled.contains { $0.name == person.name || (person.github != nil && $0.github == person.github) }

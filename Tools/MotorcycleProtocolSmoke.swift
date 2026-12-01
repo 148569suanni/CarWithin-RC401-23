@@ -39,6 +39,8 @@ final class ThinkerRideBLE {
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA],
                    "existing motorcycle profiles retain the standard PXC variant")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
+        try expect(MotorcycleProfile.kove625X.menuTitle == MotorcycleProfile.kove625X.title, "verified 625X menu title")
+        try expect(MotorcycleProfile.koveInstrument.menuTitle == MotorcycleProfile.koveInstrument.title + CWL("（实验）"), "Erya remains experimental")
         try expect(MotorcycleProfile.kove450Rally.byteCatBLE && !MotorcycleProfile.kove800X.byteCatBLE, "BLE dialect per model")
         try expect(MotorcycleProfile.benelliTRK.pxcProfile.discoversEasyConn, "new EasyConn discovery gated")
         let query = YunmoProtocol.simple(0xb0, Data([1, 0, 1]))
@@ -62,6 +64,15 @@ final class ThinkerRideBLE {
             let bytes = corruptBytes.get(); corruptBytes.set(Data(bytes.dropFirst(n))); return Data(bytes.prefix(n))
         } } catch { rejected = true }
         try expect(rejected, "corrupt checksum rejected")
+        for (command, length, trailer) in [(0xa0, 513, 0), (0x41, 512, 0), (0x41, 513, 1)] {
+            var bytes = YunmoProtocol.simple(UInt8(command), Data(repeating: 0, count: length))
+            bytes[bytes.count - 1] = UInt8(trailer)
+            var accepted = true
+            do { _ = try YunmoProtocol.read(kove625X: true) { count in
+                let chunk = Data(bytes.prefix(count)); bytes.removeFirst(count); return chunk
+            } } catch { accepted = false }
+            try expect(!accepted, "625X exception requires the observed command, length and zero trailer")
+        }
         let wire = try YunmoProtocol.jpeg(Data([255,216,255,217]), id: 0x12345678)
         try expect(wire.count == 72 && wire[4] == 0x1d && wire[15] == 0, "JPEG envelope")
         try expect(wire[5] == 0 && wire[6] == 2 && wire[8] == 4, "JPEG length")
@@ -83,7 +94,9 @@ final class ThinkerRideBLE {
         let objects = stream.append(Data("result\",\"result\":1}{\"a\":\"}\\\"\"}".utf8))
         try expect(objects.count == 2 && (objects[0]["result"] as? Int) == 1, "fragment assembly and escaped quote")
         try eryaFlow()
+        try easyConnQR()
         try socketFlow()
+        try socketFlow(kove625X: true)
         try thinkerFlow()
         print("PASS motorcycle: Erya/Yunmo wire fixtures, bounds, JPEG, BLE framing, TCP negotiation, ACK backpressure, cancellation")
     }
@@ -153,6 +166,23 @@ final class ThinkerRideBLE {
         try expect(cancelled.wait(timeout: .now() + 2) == .success, "Erya cancellation wakes producer")
         try expect(done.wait(timeout: .now() + 3) == .success && peerError.get() == nil && sendError.get() == nil, "Erya TCP teardown")
     }
+    static func easyConnQR() throws {
+        let ride = EasyConnInstrumentQR(text: "https://example.invalid/_ylqx?SSID=QJ%20Dash&PWD=demo+password&ip=192.168.0.1&action=0")
+        try expect(ride?.ssid == "QJ Dash" && ride?.password == "demo+password" && ride?.address == "192.168.0.1"
+                   && ride?.usesWiFiDirect == true, "EasyConn QR URL, literal plus and WLAN mode")
+        let wifi = EasyConnInstrumentQR(text: #"WIFI:T:WPA;S:My\;Dash;P:example\:pass;;"#)
+        try expect(wifi?.ssid == "My;Dash" && wifi?.password == "example:pass" && wifi?.usesWiFiDirect == false,
+                   "EasyConn standard Wi-Fi QR with escaped separators")
+        let open = EasyConnInstrumentQR(text: "WIFI:T:nopass;S:OpenDash;;")
+        try expect(open?.password == "", "EasyConn explicit open network")
+        let unknown = EasyConnInstrumentQR(text: "ssid=DIRECT-Dash&action=8")
+        try expect(unknown?.password == nil && unknown?.usesWiFiDirect == true, "EasyConn missing password stays unknown")
+        let moto = EasyConnInstrumentQR(text: "Wifi=Moto%20Dash#demo%23pass")
+        try expect(moto?.ssid == "Moto Dash" && moto?.password == "demo#pass", "EasyConn MotoFun QR")
+        try expect(EasyConnInstrumentQR(text: "ssid=Dash&port1=8200&port2=11113") == nil, "EasyConn does not import EYLink port pairs")
+        try expect(EasyConnInstrumentQR(text: "ssid=Dash&ip=8.8.8.8") == nil, "EasyConn rejects nonlocal target address")
+        try expect(EasyConnInstrumentQR(text: "https://example.invalid/download?name=App") == nil, "EasyConn rejects unrelated URL")
+    }
     static func thinkerFlow() throws {
         let connection = ThinkerRideConnection(profile: .kove450Rally, log: { _ in })
         let failureBox = Box<Error?>(nil), started = DispatchSemaphore(value: 0)
@@ -186,7 +216,7 @@ final class ThinkerRideBLE {
         do { try connection.send(sample) } catch { rejected = true }
         try expect(rejected, "Thinker stopped connection rejects frames")
     }
-    static func socketFlow() throws {
+    static func socketFlow(kove625X: Bool = false) throws {
         let server = try TailingSocket.listening(localIP: "127.0.0.1", port: 8200)
         let peerError = Box<Error?>(nil), frames = Box(0)
         let mayAck = DispatchSemaphore(value: 0), peerDone = DispatchSemaphore(value: 0)
@@ -198,8 +228,24 @@ final class ThinkerRideBLE {
                 try expect(query.command == 0xb0, "TCP dimension query")
                 let mode = try YunmoProtocol.read { try socket.readExactly($0) }
                 try expect(mode.command == 0xa0 && mode.payload == Data([6]), "TCP mode request")
+                if kove625X {
+                    var payload = Data(repeating: 0, count: 513)
+                    payload[512] = 0x47 // Reproduces the observed calculated checksum of 0x8e.
+                    var auxiliary = YunmoProtocol.simple(0x41, payload)
+                    try expect(auxiliary.last == 0x8e, "625X auxiliary checksum fixture")
+                    auxiliary[auxiliary.count - 1] = 0
+                    try socket.write(auxiliary)
+                }
                 try socket.write(YunmoProtocol.simple(0x32, Data([0,0,0,0,2,128,1,224])))
-                try socket.write(YunmoProtocol.simple(0xa0, Data([6])))
+                if kove625X {
+                    try socket.write(YunmoProtocol.simple(0x33, Data()))
+                    for _ in 0..<2 {
+                        let retry = try YunmoProtocol.read { try socket.readExactly($0, timeout: 4) }
+                        try expect(retry.command == 0xa0 && retry.payload == Data([6]), "625X retries mode before falling back")
+                    }
+                } else {
+                    try socket.write(YunmoProtocol.simple(0xa0, Data([6])))
+                }
                 for i in 0..<3 {
                     let h = [UInt8](try socket.readExactly(40))
                     let length = (0..<4).reduce(0) { $0 | Int(h[8+$1]) << (8*$1) }
@@ -211,7 +257,7 @@ final class ThinkerRideBLE {
                 _ = try socket.readExactly(1, timeout: 4)
             } catch { peerError.set(error) }
         }
-        let connection = YunmoConnection(log: { _ in }); defer { connection.close(); server.close() }
+        let connection = YunmoConnection(kove625X: kove625X, log: { _ in }); defer { connection.close(); server.close() }
         let size = try connection.start(local: "127.0.0.1", target: "127.0.0.1")
         try expect(size.0 == 640 && size.1 == 480, "TCP negotiated size")
         try connection.send(Data([255,216,255,217])); try connection.send(Data([255,216,255,217]))

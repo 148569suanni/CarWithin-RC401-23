@@ -6,15 +6,32 @@
 
 CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarPlay directly on your iPhone for navigation and music, or send the display to a head unit, tablet, computer, or another phone on the local network. A receiving browser can send touch input back to CarPlay.
 
-**Android 1.0.0** · [Download APK](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.0) · [Install, supported dashboards, and source builds](android/README.en.md)
-
 ![CarWithin connection diagram showing playback on iPhone and output to a browser, wireless CarLife, compatible dashboards, or experimental AirPlay.](docs/images/carwithin-connections-en.png)
 
 ## Download and install
 
-- [Download from GitHub Releases](https://github.com/xmz28/CarWithin/releases/latest). The current version is **1.0.6 (build 18)**.
-- Download `CarWithin-1.0.6-unsigned.ipa` and sign and install it with an IPA sideloading tool using your own signing setup. Follow any iOS prompts for developer trust or Developer Mode.
+### iPhone / iPad
+
+- [Download from GitHub Releases](https://github.com/xmz28/CarWithin/releases/latest). The current version is **1.0.7 (build 19)**.
+- Download `CarWithin-1.0.7-unsigned.ipa` and sign and install it with an IPA sideloading tool using your own signing setup. Follow any iOS prompts for developer trust or Developer Mode.
 - The minimum installation target is iOS/iPadOS 16.0 on arm64; iOS 15 is not supported. Same-device CarPlay, audio, and background behavior still need testing on iOS 16.x hardware. CarWithin uses private iOS interfaces. Compatibility depends on the device, OS version, and signing setup, and OS updates can affect it.
+
+### Android
+
+[Download the Android 1.0.0 APK](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.0) · [Setup and supported dashboards](android/README.en.md)
+
+Android uses the phone’s CarLife integration and has its own dashboard support list. The current release was tested with OPPO Car+ and a Ninebot KZ110 5-inch dashboard.
+
+## What’s new in 1.0.7
+
+- Fixed the KOVE 625X dashboard handshake. Projection was confirmed on one bike.
+- Ninebot 4.3-inch adds BLE pairing and auto-wake. Video starts after a valid dashboard heartbeat and stops if contact is lost.
+- Set per-output margins in Settings → Display → CarPlay display area.
+- Added experimental dashboard profiles for Honda NS150LA, NS125LA ABS with the 5-inch TFT, and 2025/2026 ZXMOTO 500RR.
+- BMS cards add large-value and draggable layouts and remaining/total capacity. Added read-only Dianling support and Xiaoha battery-level broadcasts.
+- Fixed a case where Picture in Picture could not reopen after being closed.
+
+Contributors reported successful projection on both Honda models. Long-running Ninebot black screens, ZXMOTO variants, and the new BMS devices still require hardware follow-up.
 
 ## What’s new in 1.0.6
 
@@ -95,6 +112,10 @@ Some connection settings are locked while CarPlay is running; stop the session b
 
 Fixed display sizes support common landscape and portrait aspect ratios.
 
+### KOVE 625X
+
+Open the dashboard connection screen, join the dashboard Wi-Fi on the iPhone, select KOVE 625X under Current output, and start CarPlay. The default address is `192.168.4.1:8200`. No QR scan is required. One bike was verified. Other firmware versions and long sessions still need testing. [Road-test record](docs/凯越仪表实验测试.md#2026-12-01-凯越-625x-实车验收)
+
 ### ZEEHO AE4 MAX2+ 6.2-inch display
 
 Connect the iPhone to the instrument Wi-Fi, select the matching preset and choose ZEEHO 6.2-inch under Current output. Open projection on the instrument, then start CarPlay. Instrument IP discovery is enabled by default; turn it off under Output settings to use the retained manual address. Video uses H.264 at 1024×480 and up to 25 fps. Audio plays through the iPhone or Bluetooth. Operate CarPlay on the phone.
@@ -108,7 +129,7 @@ Connect the iPhone to the dashboard Wi-Fi, select the matching preset, then choo
 ### Additional dashboard support
 
 - **Ninebot 7-inch:** Connect to the dashboard Wi-Fi, select this output, start CarPlay, then enable navigation casting in Ninebot app and keep it running in the background. Display was confirmed on one dashboard.
-- **Ninebot 4.3-inch:** Uses the N1 90 protocol, with default address `192.168.169.1`. Follow the same startup order. Physical dashboard testing is pending.
+- **Ninebot 4.3-inch:** Connect to the dashboard Wi-Fi and choose this output. The default dashboard address is `192.168.169.1`. For auto-wake, follow the vehicle pairing prompts and select the vehicle before starting CarPlay. If pairing or wake fails, start CarPlay first, then enable navigation casting in the Ninebot app and keep it in the background. Please include diagnostics if the dashboard goes black or restarts.
 - **AirPlay (experimental):** Startup and reconnection may fail, and the receiver may retain the last picture after stopping.
 
 ### ZEEHO SE+ 5/5.5-inch display
@@ -145,7 +166,7 @@ Join the dashboard Wi-Fi on the iPhone, select the corresponding CFMOTO output, 
 
 Enable reading under Settings → Battery & BMS and explicitly select the Bluetooth device. The feature is off by default and only queries telemetry; it does not change battery parameters. Configure fields, position, size and transparency for charge level, voltage, current, power, temperature and cell-voltage spread. Old values are hidden after five seconds without valid new data.
 
-Cards currently appear in the phone CarPlay preview and Ninebot 5/7-inch video. Ninebot 4.3-inch, browser and other dashboard outputs do not include the card in this version. The maintainer has no ANT BMS hardware; connectivity, background behavior and model compatibility need testing. See [implementation scope](docs/ant-bms-display.md).
+Cards appear in the phone preview and can be composited into Ninebot 4.3/5/7-inch and supported ZEEHO dashboard outputs. The maintainer has no ANT BMS hardware; connectivity, background behavior and model compatibility need testing. See [implementation scope](docs/ant-bms-display.md).
 
 ## Feedback, support and contributors
 
@@ -153,7 +174,9 @@ Settings → Feedback & Suggestions opens the [feedback survey](https://v.wjx.cn
 
 About → Appreciation & Support lists supporters and development/testing contributions; Buy me a coffee provides Alipay and WeChat options. Support is optional and does not affect features, updates or adaptation priorities.
 
-Code contributions in this release: [yiquchangge1](https://github.com/yiquchangge1) (SE+), [武汉 / yuliang-shuji](https://github.com/yuliang-shuji) (AE2 Pro), [Boos4721](https://github.com/Boos4721) (ANT and multi-brand BMS), [扫毒单位 / SDDW007](https://github.com/SDDW007) (CFMOTO), [ranchen-love](https://github.com/ranchen-love) (CFMOTO 5-inch), [飞扬大大 / F31C-73BD](https://github.com/F31C-73BD) (ZEEHO AE4i Pro+). Original commits and GitHub authorship are preserved.
+Development and testing contributions: [yiquchangge1](https://github.com/yiquchangge1) (SE+), [武汉 / yuliang-shuji](https://github.com/yuliang-shuji) (AE2 Pro), [Boos4721](https://github.com/Boos4721) (multi-brand BMS, card layouts, Dianling and Xiaoha), [扫毒单位 / SDDW007](https://github.com/SDDW007) (CFMOTO), [ranchen-love](https://github.com/ranchen-love) (CFMOTO 5-inch), [飞扬大大 / F31C-73BD](https://github.com/F31C-73BD) (ZEEHO AE4i Pro+).
+
+[ZaNgVVB](https://github.com/ZaNgVVB) (Ninebot 4.3-inch BLE pairing and auto-wake), [Margele](https://github.com/Margele) (Original Ninebot pairing and navigation auto-start), [chang797](https://github.com/chang797) (Ninebot 4.3-inch heartbeat and disconnect handling), [idkdnsnsjs](https://github.com/idkdnsnsjs) (Custom CarPlay display area), [windinvade](https://github.com/windinvade) (2025/2026 ZXMOTO 500RR experimental profiles), [ajian862813451](https://github.com/ajian862813451) (ANT BMS capacity display and ZEEHO vehicle testing), [yin8086](https://github.com/yin8086) (Honda NS150LA support and vehicle testing), [gan-jibamao](https://github.com/gan-jibamao) (Honda NS125LA iOS support and vehicle testing), [zs1211](https://github.com/zs1211) (Honda NS125LA protocol documentation), [DavidPisces](https://github.com/DavidPisces) (Picture in Picture reopening and recovery), 圖圖🚗📱 (Shouqu instrument adaptation and vehicle testing).
 
 ## Check for updates and install a newer version
 

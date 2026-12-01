@@ -6,15 +6,32 @@
 
 CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可以直接在 iPhone 上用导航、音乐等 CarPlay 应用，也可以把画面送到同一局域网的车机浏览器、平板、电脑或另一台手机。浏览器接收支持触控回传。
 
-**Android 1.0.0** · [下载 APK](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.0) · [安装、兼容仪表与源码构建](android/README.md)
-
 ![CarWithin 连接示意图：iPhone 本机显示，也可输出到浏览器、无线 CarLife、兼容仪表或实验性 AirPlay。](docs/images/carwithin-connections-zh.png)
 
 ## 下载与安装
 
-- [从 GitHub Releases 下载](https://github.com/xmz28/CarWithin/releases/latest)。当前版本为 **1.0.6（构建 18）**。
-- 下载 `CarWithin-1.0.6-unsigned.ipa`，用支持 IPA 的侧载工具按自己的签名方式签名并安装。按设备提示完成开发者信任或开启开发者模式。
+### iPhone / iPad
+
+- [从 GitHub Releases 下载](https://github.com/xmz28/CarWithin/releases/latest)。当前版本为 **1.0.7（构建 19）**。
+- 下载 `CarWithin-1.0.7-unsigned.ipa`，用支持 IPA 的侧载工具按自己的签名方式签名并安装。按设备提示完成开发者信任或开启开发者模式。
 - 最低安装目标为 iOS/iPadOS 16.0，arm64；iOS 15 不支持安装。安装目标降低不等于所有旧系统均已实测，iOS 16.x 的本机 CarPlay、声音和后台行为仍需对应设备验证。实际可用性取决于设备、系统版本和签名方式。CarWithin 使用 iOS 私有接口，系统升级后可能需要重新验证。
+
+### Android
+
+[下载 Android 1.0.0 APK](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.0) · [安装与仪表兼容说明](android/README.md)
+
+安卓版通过手机的 CarLife 车联组件投屏，支持范围见安卓说明。首发版已在 OPPO Car+ 和九号 KZ110 五寸仪表上验证。
+
+## 1.0.7 更新
+
+- 修复凯越 625X 仪表投屏握手。一台实车已确认出画。
+- 九号 4.3 寸支持蓝牙配对与自动唤醒。收到有效仪表心跳才发送画面，失联后自动停发。
+- 新增「设置 → 画面 → CarPlay 显示区域」，可为不同输出单独设置显示边距。
+- 新增本田 NS150LA、NS125LA ABS 5 寸 TFT 和张雪 500RR 25／26 款实验预设。
+- BMS 卡片新增大字、拖动布局和剩余／总容量显示，新增电岭只读与小哈广播电量。
+- 修复画中画关闭后有时无法重新开启的问题。
+
+本田两项已有贡献者实车出画记录。九号长时间黑屏、张雪不同年款及新 BMS 设备仍需对应硬件复测。
 
 ## 1.0.6 更新
 
@@ -93,6 +110,10 @@ CarPlay 运行中部分连接设置会锁定，停止后再修改。CarPlay 外�
 - **无线 CarLife。** 适用于兼容无线 CarLife 的车机。让车机与 iPhone 连到同一 Wi-Fi，在 CarWithin 选择 CarLife，再打开车机上的 CarLife，最后启动本机 CarPlay。车机 IP 可手动填写，留空时自动发现。画面与触控走 CarLife，声音可以走车机蓝牙。输出最高为 H.264、1080p、30 FPS。
 - **AirPlay（实验）。** 在输出方式选择 AirPlay，启动 CarPlay 并等待画面就绪。在主界面连接卡片点 AirPlay 图标，选取同一网络中的视频接收器。AirPlay 画面有缓冲，触控仍在 iPhone 上完成，声音沿用 iPhone 或车机蓝牙。
 
+### 凯越 625X
+
+打开仪表互联页面，让 iPhone 加入仪表 Wi-Fi，在「当前输出」选择「凯越 625X」，再启动 CarPlay。默认连接 `192.168.4.1:8200`，无需扫码。一台实车已确认出画，其他固件和长时间运行仍待测试。 [实车验收记录](docs/凯越仪表实验测试.md#2026-12-01-凯越-625x-实车验收)
+
 ### 极核 AE4 MAX2+ 6.2 寸仪表
 
 iPhone 加入仪表 Wi-Fi，选择同名预设，在「当前输出」选择「极核 6.2 寸」。打开极核仪表投屏后启动本机 CarPlay。仪表 IP 默认自动查找，可在「输出设置」关闭后手动填写，原手动地址保留。画面为 1024×480 H.264、最高 25 帧，声音由 iPhone 或蓝牙输出，在手机上操作 CarPlay。
@@ -117,7 +138,7 @@ iPhone 连接仪表 Wi-Fi，在「当前输出」选择「九号 7 寸」。先�
 
 ### 九号 4.3 寸仪表
 
-选择「九号 4.3 寸」，默认仪表地址为 `192.168.169.1`。先启动本机 CarPlay，再到九号出行开启投屏导航并留在后台。此模式参考 N1 90 协议实现，尚未在实物仪表验证。
+让 iPhone 加入仪表 Wi-Fi，在「当前输出」选择「九号 4.3 寸」。默认仪表地址为 `192.168.169.1`。支持自动唤醒的车辆可在「车辆配对」按提示配对并选中车辆，再启动本机 CarPlay。若没有配对或唤醒失败，可先启动本机 CarPlay，再到九号出行开启投屏导航并留在后台。黑屏或仪表重启仍请通过诊断日志反馈。
 
 ### 九号 5 寸仪表
 
@@ -147,7 +168,7 @@ iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开�
 
 在「设置 → 电池与 BMS」开启读取并明确选择蓝牙设备。此功能默认关闭，只查询实时数据，不修改电池参数。可显示电量、总压、电流、功率、温度和单体压差，并调整卡片位置、大小、透明度和字段。超过五秒无新有效读数时不再显示旧数据。
 
-当前合成到手机 CarPlay 预览和九号 5/7 寸输出；九号 4.3 寸、浏览器及其他仪表输出本版不合成电池卡片。维护者没有 ANT BMS 硬件，连接、后台与型号兼容性仍需实测。[实现范围](docs/ant-bms-display.md)。
+卡片显示在手机 CarPlay 预览中，也可合成到九号 4.3／5／7 寸和已支持的极核仪表输出。维护者没有 ANT BMS 硬件，连接、后台与型号兼容性仍需实测。[实现范围](docs/ant-bms-display.md)。
 
 ## 反馈、赞赏与贡献者
 
@@ -155,7 +176,9 @@ iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开�
 
 「关于 → 赞赏与支持」可查看赞赏和开发测试贡献名单，「请我喝杯咖啡」提供支付宝、微信入口。赞赏完全自愿，不影响使用、更新或适配安排。
 
-本轮代码贡献鸣谢：[yiquchangge1](https://github.com/yiquchangge1)（SE+）、[武汉 / yuliang-shuji](https://github.com/yuliang-shuji)（AE2 Pro）、[Boos4721](https://github.com/Boos4721)（ANT 与多品牌 BMS）、[扫毒单位 / SDDW007](https://github.com/SDDW007)（春风）、[ranchen-love](https://github.com/ranchen-love)（春风 5 寸）、[飞扬大大 / F31C-73BD](https://github.com/F31C-73BD)（极核 AE4i Pro+）。GitHub 作者信息和原始提交均保留。
+开发与测试贡献：[yiquchangge1](https://github.com/yiquchangge1)（SE+）、[武汉 / yuliang-shuji](https://github.com/yuliang-shuji)（AE2 Pro）、[Boos4721](https://github.com/Boos4721)（多品牌 BMS、卡片布局、电岭和小哈）、[扫毒单位 / SDDW007](https://github.com/SDDW007)（春风）、[ranchen-love](https://github.com/ranchen-love)（春风 5 寸）、[飞扬大大 / F31C-73BD](https://github.com/F31C-73BD)（极核 AE4i Pro+）。
+
+[ZaNgVVB](https://github.com/ZaNgVVB)（九号 4.3 寸蓝牙配对与自动唤醒适配）、[Margele](https://github.com/Margele)（九号本机车辆配对与自动导航的原始实现）、[chang797](https://github.com/chang797)（九号 4.3 寸心跳校验与失联停发）、[idkdnsnsjs](https://github.com/idkdnsnsjs)（自定义 CarPlay 显示区域）、[windinvade](https://github.com/windinvade)（张雪 500RR 25／26 款实验预设）、[ajian862813451](https://github.com/ajian862813451)（ANT BMS 容量显示与极核实车测试）、[yin8086](https://github.com/yin8086)（本田 NS150LA 适配与实车测试）、[gan-jibamao](https://github.com/gan-jibamao)（本田 NS125LA iOS 适配与实车测试）、[zs1211](https://github.com/zs1211)（本田 NS125LA 协议资料）、[DavidPisces](https://github.com/DavidPisces)（画中画关闭后重开与恢复修复）、圖圖🚗📱（首驱仪表适配与实车测试）。
 
 ## 检查更新与安装新版
 

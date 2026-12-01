@@ -2,6 +2,9 @@ import UIKit
 import SwiftUI
 import Combine
 import AVKit
+#if !targetEnvironment(macCatalyst)
+import VisionKit
+#endif
 import Network
 import NetworkExtension
 import CoreLocation
@@ -2591,8 +2594,11 @@ extension ReceiverViewController {
         eryaVideoPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-videoPort") ?? "11111"
         eryaControlPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-controlPort") ?? "11113"
         motorcycleAddressField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey) ?? outputMode.motorcycleProfile?.defaultAddress ?? ""
-        updateMotorcycleStatus(outputMode == .kove450RRManIsland2
-            ? CWL("test1 已通过原厂仪表实测，本次修订待复测。") : CWL("新增车型待实测。"))
+        switch outputMode.motorcycleProfile {
+        case .kove450RRManIsland2: updateMotorcycleStatus(CWL("test1 已通过原厂仪表实测，本次修订待复测。"))
+        case .kove625X: updateMotorcycleStatus(CWL("已收到凯越 625X 实车出画反馈。"))
+        default: updateMotorcycleStatus(CWL("新增车型待实测。"))
+        }
     }
     @objc private func saveMotorcycleAddress() {
         guard let key = motorcycleLoadedAddressKey else { return }
@@ -2600,6 +2606,115 @@ extension ReceiverViewController {
         UserDefaults.standard.set(eryaVideoPortField.text ?? "", forKey: key + "-videoPort")
         UserDefaults.standard.set(eryaControlPortField.text ?? "", forKey: key + "-controlPort")
     }
+    private var offersInstrumentQRImport: Bool {
+        !running && !waitingForNetwork &&
+            (outputMode.cfmoto || outputMode.motorcycleProfile?.transport == .easyConn)
+    }
+
+    private func instrumentQRRows() -> [SettingsRow] {
+        guard offersInstrumentQRImport else { return [] }
+        var rows: [SettingsRow] = []
+        #if !targetEnvironment(macCatalyst)
+        if DataScannerViewController.isSupported {
+            rows.append(.action(CWL("扫码仪表二维码（实验）"), icon: ("qrcode.viewfinder", .systemBlue)) { [unowned self] in
+                self.scanInstrumentQR()
+            })
+        }
+        #endif
+        rows.append(.action(CWL("粘贴仪表二维码原文"), icon: ("doc.on.clipboard", .systemBlue)) { [unowned self] in
+            self.pasteInstrumentQR()
+        })
+        return rows
+    }
+
+    #if !targetEnvironment(macCatalyst)
+    private func scanInstrumentQR() {
+        guard offersInstrumentQRImport else { return }
+        let output = outputMode
+        let presenter = settingsNavigation?.topViewController ?? self
+        Task { @MainActor [weak self, weak presenter] in
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            guard let self, let presenter, self.offersInstrumentQRImport, self.outputMode == output,
+                  presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else { return }
+            guard granted, DataScannerViewController.isAvailable else {
+                self.alert(CWL("相机不可用"), CWL("可在系统设置允许 CarWithin 使用相机，或粘贴二维码原文。"))
+                return
+            }
+            let scanner = InstrumentQRScannerViewController(onRead: { [weak self] qr in
+                self?.applyInstrumentQR(qr, for: output)
+            }, onUnavailable: { [weak self] in
+                self?.alert(CWL("相机不可用"), CWL("可在系统设置允许 CarWithin 使用相机，或粘贴二维码原文。"))
+            })
+            let navigation = UINavigationController(rootViewController: scanner)
+            navigation.modalPresentationStyle = .fullScreen
+            presenter.present(navigation, animated: true)
+        }
+    }
+    #endif
+
+    private func pasteInstrumentQR() {
+        guard offersInstrumentQRImport else { return }
+        let output = outputMode
+        let alert = UIAlertController(title: CWL("粘贴仪表二维码原文"),
+            message: CWL("粘贴仪表互联页面的二维码原文，可填入 Wi-Fi 名称、密码和二维码提供的仪表 IP。"),
+            preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = CWL("二维码原文")
+            field.isSecureTextEntry = true
+            field.autocorrectionType = .no
+            field.autocapitalizationType = .none
+        }
+        alert.addAction(UIAlertAction(title: CWL("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: CWL("导入"), style: .default) { [weak self, weak alert] _ in
+            guard let self, self.offersInstrumentQRImport, self.outputMode == output else { return }
+            guard let text = alert?.textFields?.first?.text, let qr = EasyConnInstrumentQR(text: text) else {
+                self.updateInstrumentQRStatus(CWL("无法读取二维码。请确认使用了当前仪表互联页面的二维码。"))
+                return
+            }
+            self.applyInstrumentQR(qr, for: output)
+        })
+        (settingsNavigation?.topViewController ?? self).present(alert, animated: true)
+    }
+
+    private func applyInstrumentQR(_ qr: EasyConnInstrumentQR, for output: HeadUnitOutput) {
+        guard offersInstrumentQRImport, outputMode == output else { return }
+        if let address = qr.address {
+            if outputMode.cfmoto {
+                cfmotoAddressField.text = address
+                UserDefaults.standard.set(address, forKey: "cfmotoAddress")
+            } else {
+                motorcycleAddressField.text = address
+                if let key = motorcycleLoadedAddressKey { UserDefaults.standard.set(address, forKey: key) }
+            }
+        }
+        fillInstrumentWiFi(ssid: qr.ssid, password: qr.password)
+        updateInstrumentQRStatus(qr.usesWiFiDirect
+            ? CWL("已填入 Wi-Fi 参数。仪表二维码指向 WLAN 直连，请在 iPhone 设置中确认仪表是否提供可加入的热点。")
+            : CWL("已填入 Wi-Fi 参数。请在 iPhone 设置中加入仪表热点。"))
+    }
+
+    private func fillInstrumentWiFi(ssid: String, password: String?) {
+        if ssidField.text != ssid {
+            ssidField.text = ssid
+            networkNameChanged()
+        }
+        if let password {
+            passwordLoadedForSSID = ssid
+            passwordField.text = password
+            openNetworkSwitch.isOn = password.isEmpty
+            passwordStatus.text = CWL("已从仪表二维码填入 Wi-Fi 设置")
+        } else {
+            loadWiFiPassword()
+        }
+        refreshNetworkSummary()
+    }
+
+    private func updateInstrumentQRStatus(_ status: String) {
+        if outputMode.cfmoto { updateCfmotoStatus(status) }
+        else { updateMotorcycleStatus(status) }
+        reloadVisibleSettings()
+    }
+
     private func scanMotorcycleBluetooth() {
         guard !running, outputMode.motorcycleProfile?.transport == .thinkerRide else { return }
         motorcycleScanner?.stop(); motorcycleScanGeneration += 1
@@ -3403,7 +3518,7 @@ extension ReceiverViewController {
                 return [SettingsSection(headUnitOutput.selectedTitle, footer: "iPhone 加入春风仪表 Wi-Fi 并开启仪表投屏，TCP 10920/10921/10922，探测 10930。留空 IP 时尝试同网段 .1，失败请填写实际仪表 IP。", [
                     .field(CWL("仪表 IP 地址"), cfmotoAddressField, placeholder: "留空尝试 .1"),
                     .note(cfmotoStatus)
-                ])]
+                ] + instrumentQRRows())]
             case .ninebot, .ninebotSeven, .ninebot43:
                 let fiveInch = outputMode == .ninebot
                 let startup = ninebotInstructions
@@ -3445,6 +3560,7 @@ extension ReceiverViewController {
                     rows.append(.field(CWL("画面 TCP 端口"), eryaVideoPortField, placeholder: "11111"))
                     rows.append(.field(CWL("控制 TCP 端口"), eryaControlPortField, placeholder: "11113"))
                 }
+                rows += instrumentQRRows()
                 if profile.transport == .thinkerRide {
                     let name = UserDefaults.standard.string(forKey: motorcycleBluetoothKey + "-name") ?? CWL("尚未选择")
                     rows.append(.info(CWL("仪表蓝牙"), name))
@@ -3947,3 +4063,73 @@ extension ReceiverViewController: PHPickerViewControllerDelegate {
         }
     }
 }
+
+#if !targetEnvironment(macCatalyst)
+private final class InstrumentQRScannerViewController: UIViewController, DataScannerViewControllerDelegate {
+    private let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])],
+                                                    isGuidanceEnabled: true)
+    private let onRead: (EasyConnInstrumentQR) -> Void
+    private let onUnavailable: () -> Void
+    private var finished = false
+
+    init(onRead: @escaping (EasyConnInstrumentQR) -> Void, onUnavailable: @escaping () -> Void) {
+        self.onRead = onRead
+        self.onUnavailable = onUnavailable
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = CWL("扫码仪表二维码（实验）")
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancel))
+        scanner.delegate = self
+        addChild(scanner)
+        view.addSubview(scanner.view)
+        scanner.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            scanner.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scanner.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scanner.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scanner.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        scanner.didMove(toParent: self)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !finished else { return }
+        do { try scanner.startScanning() }
+        catch { finish(onUnavailable) }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        scanner.stopScanning()
+        super.viewWillDisappear(animated)
+    }
+
+    func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+        for item in addedItems {
+            guard case .barcode(let barcode) = item, let text = barcode.payloadStringValue,
+                  let qr = EasyConnInstrumentQR(text: text) else { continue }
+            let onRead = onRead
+            finish { onRead(qr) }
+            return
+        }
+    }
+
+    func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+        finish(onUnavailable)
+    }
+
+    @objc private func cancel() { finish() }
+
+    private func finish(_ completion: (() -> Void)? = nil) {
+        guard !finished else { return }
+        finished = true
+        scanner.stopScanning()
+        dismiss(animated: true, completion: completion)
+    }
+}
+#endif

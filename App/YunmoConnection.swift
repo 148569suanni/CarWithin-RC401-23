@@ -12,8 +12,12 @@ final class YunmoConnection: @unchecked Sendable {
     private var sent: Int64 = -1
     private var acked: Int64 = -1
     private var lastAck = ProcessInfo.processInfo.systemUptime
+    private let kove625X: Bool
     private let log: (String) -> Void
-    init(log: @escaping (String) -> Void) { self.log = log }
+    init(kove625X: Bool = false, log: @escaping (String) -> Void) {
+        self.kove625X = kove625X
+        self.log = log
+    }
     func start(local: String, target: String) throws -> (Int, Int) {
         let sock = try TailingSocket.create()
         condition.lock()
@@ -40,7 +44,12 @@ final class YunmoConnection: @unchecked Sendable {
             while !closed && error == nil && size == nil { if !condition.wait(until: deadline) { break } }
             try checkLocked()
             log("Yunmo handshake state modeConfirmed=\(confirmed) dimensions=\(size.map { "\($0.0)×\($0.1)" } ?? "missing")")
-            guard confirmed, let size else { throw TailingError.timeout("Yunmo 仪表未确认显示模式或尺寸，请确认仪表处于互联页面") }
+            guard let size, confirmed || kove625X else {
+                throw TailingError.timeout("Yunmo 仪表未确认显示模式或尺寸，请确认仪表处于互联页面")
+            }
+            if !confirmed {
+                log("Yunmo 625X 未收到显示模式确认，按仪表报告的 \(size.0)×\(size.1) 尝试发送 JPEG")
+            }
             log("Yunmo 协商 \(size.0)×\(size.1)，JPEG，发送窗口2")
             return size
         } catch { close(); throw error }
@@ -48,7 +57,7 @@ final class YunmoConnection: @unchecked Sendable {
     private func receive(_ sock: TailingSocket) {
         do {
             while true {
-                let f = try YunmoProtocol.read(diagnostic: log) { try sock.readExactly($0, timeout: 15) }
+                let f = try YunmoProtocol.read(kove625X: kove625X, diagnostic: log) { try sock.readExactly($0, timeout: 15) }
                 if f.command != 0xa0 || f.payload.first != 0 {
                     log(String(format: "Yunmo RX cmd=%02x payloadBytes=%d opcode=%02x", f.command, f.payload.count, f.payload.first ?? 0))
                 }
@@ -63,6 +72,7 @@ final class YunmoConnection: @unchecked Sendable {
                     if f.payload.first == 6 { confirmed = true }
                     else if f.payload.first == 5 || f.payload.first == 2 { error = TailingError.protocolFailure("仪表已退出画面投屏") }
                     else if let id = YunmoProtocol.ack(f.payload), Int64(id) <= sent, Int64(id) > acked {
+                        if kove625X && acked < 0 { log("Yunmo 625X 收到首个 JPEG ACK，帧号 \(id)") }
                         acked = Int64(id); lastAck = ProcessInfo.processInfo.systemUptime
                     }
                 case 0x34: error = TailingError.protocolFailure("Yunmo 仪表拒绝显示请求")
@@ -76,8 +86,9 @@ final class YunmoConnection: @unchecked Sendable {
         }
     }
     func send(_ jpeg: Data) throws {
-        let reservation: (TailingSocket, UInt32) = try reserve()
-        try reservation.0.write(YunmoProtocol.jpeg(jpeg, id: reservation.1))
+        let (socket, id) = try reserve()
+        try socket.write(YunmoProtocol.jpeg(jpeg, id: id))
+        if kove625X && id == 0 { log("Yunmo 625X 首帧 JPEG 已写入 TCP（\(jpeg.count) 字节）") }
     }
     func checkHealth() throws { condition.lock(); defer { condition.unlock() }; try checkLocked() }
     func waitWritable() throws {
