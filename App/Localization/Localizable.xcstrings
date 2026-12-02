@@ -834,6 +834,16 @@
         }
       }
     },
+    "最近新画面：手机收到至发出 {1} ms" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest new picture: iPhone receive-to-send {1} ms"
+          }
+        }
+      }
+    },
     "手机已发送 {1} 帧，丢弃 {2} 帧。": {
       "extractionState": "manual",
       "localizations": {

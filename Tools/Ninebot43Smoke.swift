@@ -83,7 +83,7 @@ private final class InstrumentPort {
 
 @main
 struct Ninebot43Smoke {
-    private static func verifyColorBars(in jpeg: Data) throws {
+    private static func verifyColorBars(in jpeg: Data, mirrored: Bool = false) throws {
         guard let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Failure("Color-bar JPEG decode failed") }
         try require(image.width == 480 && image.height == 272, "Incorrect color-bar size")
@@ -99,7 +99,8 @@ struct Ninebot43Smoke {
             context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
             let expected = [[255,255,255], [255,255,0], [0,255,255], [0,255,0], [255,0,255], [255,0,0], [0,0,255], [0,0,0]]
             for (bar, rgb) in expected.enumerated() {
-                let x = (2 * bar + 1) * image.width / (expected.count * 2)
+                let position = mirrored ? expected.count - 1 - bar : bar
+                let x = (2 * position + 1) * image.width / (expected.count * 2)
                 for y in [image.height / 4, image.height / 2, 3 * image.height / 4] {
                     let offset = y * rowBytes + x * 4
                     for channel in 0..<3 {
@@ -145,7 +146,8 @@ struct Ninebot43Smoke {
             let rect = CGRect(x: index * stripeWidth, y: 0, width: stripeWidth, height: height)
             image = CIImage(color: color).cropped(to: rect).composited(over: image)
         }
-        CIContext().render(image, to: pixels, bounds: image.extent, colorSpace: CGColorSpaceCreateDeviceRGB())
+        let context = CIContext()
+        context.render(image, to: pixels, bounds: image.extent, colorSpace: CGColorSpaceCreateDeviceRGB())
         let lock = NSLock()
         var encoded: Result<H264EncodedFrame, Error>?
         let encoder = try H264Encoder(width: width, height: height, fps: 10, bitrate: 1_500_000) { frame in
@@ -156,6 +158,13 @@ struct Ninebot43Smoke {
         encoder.complete()
         guard let frame = try lock.withLock({ encoded })?.get(), frame.isKeyframe else {
             throw Failure("Missing encoded test keyframe")
+        }
+        context.render(image.oriented(.upMirrored), to: pixels, bounds: image.extent, colorSpace: CGColorSpaceCreateDeviceRGB())
+        lock.withLock { encoded = nil }
+        try encoder.encode(pixels, presentationTime: CMTime(value: 1, timescale: 10), forceKeyframe: true)
+        encoder.complete()
+        guard let mirrored = try lock.withLock({ encoded })?.get(), mirrored.isKeyframe else {
+            throw Failure("Missing mirrored test keyframe")
         }
         let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
@@ -173,12 +182,34 @@ struct Ninebot43Smoke {
 
         try control.reply(acknowledgement(for: heartbeat))
         try verifyColorBars(in: receiveJPEG(from: video))
+        // Sparse map updates arrive out of phase with the heartbeat timer. Time
+        // a complete local JPEG after the previous frame's 100 ms budget expires.
+        var deliveryTimes: [Double] = []
+        for i in 0..<16 {
+            usleep(UInt32(112_000 + (i % 5) * 3_000))
+            while try control.hasDatagram(timeoutMilliseconds: 0) {
+                try control.reply(acknowledgement(for: control.receive()))
+            }
+            let start = ProcessInfo.processInfo.systemUptime
+            output.append(frame.data, codec: .h264, keyframe: true)
+            _ = try receiveJPEG(from: video)
+            deliveryTimes.append((ProcessInfo.processInfo.systemUptime - start) * 1_000)
+        }
+        let times = deliveryTimes.sorted()
+        print(String(format: "4.3-inch local H.264 input to complete JPEG: median %.1f ms (%d updates)",
+                     (times[7] + times[8]) / 2, times.count))
+        for update in [frame, frame, mirrored] {
+            output.append(update.data, codec: .h264, keyframe: true)
+        }
+        try verifyColorBars(in: receiveJPEG(from: video), mirrored: true)
+        let duplicateJPEG = try video.hasDatagram(timeoutMilliseconds: 25)
+        try require(!duplicateJPEG, "A burst of updates queued more than one JPEG")
         for _ in 0..<5 {
             let probe = try control.receive(timeoutMilliseconds: 2_000)
             try control.reply(acknowledgement(for: probe))
         }
         while try video.hasDatagram(timeoutMilliseconds: 0) { _ = try video.receive() }
-        try verifyColorBars(in: receiveJPEG(from: video))
+        try verifyColorBars(in: receiveJPEG(from: video), mirrored: true)
 
         let finalProbe = try control.receive(timeoutMilliseconds: 2_000)
         let duplicate = acknowledgement(for: finalProbe)
@@ -193,6 +224,7 @@ struct Ninebot43Smoke {
         while NinebotOutput.lastProjectionReport?.contains(lostContact) != true,
               ProcessInfo.processInfo.systemUptime < deadline { usleep(10_000) }
         try require(NinebotOutput.lastProjectionReport?.contains(lostContact) == true, "Missing timeout report")
+        try require(NinebotOutput.lastProjectionReport?.contains(" ms") == true, "Missing phone-side frame timing")
         while try video.hasDatagram(timeoutMilliseconds: 0) { _ = try video.receive() }
         let continuedSending = try video.hasDatagram(timeoutMilliseconds: 750)
         try require(!continuedSending, "Still sending video after the timeout")
