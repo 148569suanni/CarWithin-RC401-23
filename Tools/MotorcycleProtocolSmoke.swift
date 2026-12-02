@@ -17,6 +17,7 @@ struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
+    var packageOverride: String? = nil
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
@@ -26,13 +27,16 @@ final class ThinkerRideBLE {
 }
 @main struct MotorcycleProtocolTests {
     static func main() throws {
-        try expect(MotorcycleProfile.allCases.count == 18, "profile list")
+        try expect(MotorcycleProfile.allCases.count == 19, "profile list")
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
         let ns150gx = MotorcycleProfile.ns150gx25.pxcProfile
         try expect(ns150gx.pxcVariant == .ns150gx25 && ns150gx.discoversEasyConn && ns150gx.width == 1600 && ns150gx.height == 700 && ns150gx.bitrate == 4_000_000,
                    "NS150GX 2025 uses its EasyConn variant and 2x 800x350 canvas")
         try expect(MotorcycleProfile.ns150gx25.menuTitle == MotorcycleProfile.ns150gx25.title, "verified NS150GX (2025) menu title omits experimental suffix")
+        let rt150e = MotorcycleProfile.zongshenRT150E.pxcProfile
+        try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E], "PXC package override is exclusive to RT150E")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25],
                    "existing motorcycle profiles retain the standard PXC variant")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")

@@ -20,6 +20,8 @@ struct CfmotoProfile: Equatable {
 
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
+    /// 覆盖探测/身份回包里的 packageName（部分亿连车机只认特定包名）。
+    var packageOverride: String? = nil
 
     static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
     static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
@@ -155,7 +157,8 @@ final class CfmotoOutput {
                                              phone: phone, dashboard: profile.label,
                                              identityProvider: identityProvider,
                                              discoversEasyConn: profile.discoversEasyConn,
-                                             variant: profile.pxcVariant, log: onLog)
+                                             variant: profile.pxcVariant,
+                                             packageOverride: profile.packageOverride, log: onLog)
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start()

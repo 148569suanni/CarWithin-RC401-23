@@ -61,6 +61,7 @@ final class PxcConnection: @unchecked Sendable {
     private var targetIP: String
     private var probePort: UInt16 = Port.probe
     private var discoveryPackage: String?
+    private let packageOverride: String?
     private let discoversEasyConn: Bool
     private let variant: Variant
     private let phone: TailingPhoneInfo
@@ -88,7 +89,9 @@ final class PxcConnection: @unchecked Sendable {
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          discoversEasyConn: Bool = false,
          variant: Variant = .standard,
+         packageOverride: String? = nil,
          log: @escaping (String) -> Void) {
+        self.packageOverride = packageOverride
         self.discoversEasyConn = discoversEasyConn
         self.variant = variant
         self.localIP = localIP
@@ -242,7 +245,7 @@ final class PxcConnection: @unchecked Sendable {
             guard let deadline else { return fallback }
             return max(0.001, min(fallback, deadline.timeIntervalSinceNow))
         }
-        let body = try TailingProtocol.json(["phoneType": "Android", "packageName": variant.packageName ?? discoveryPackage ?? phone.package])
+        let body = try TailingProtocol.json(["phoneType": "Android", "packageName": packageOverride ?? variant.packageName ?? discoveryPackage ?? phone.package])
         try socket.write(TailingProtocol.control(Command.probe, payload: body), timeout: timeout(5))
         let reply = try TailingProtocol.readControl { try socket.readExactly($0, timeout: timeout(4)) }
         let text = String(data: reply.payload, encoding: .utf8) ?? ""
@@ -429,7 +432,7 @@ final class PxcConnection: @unchecked Sendable {
             "phoneModel": phone.model,
             "phoneOsVersion": phone.systemVersion,
             "phoneOs": variant == .standard ? "iOS" : "Android",
-            "package": variant.packageName ?? phone.package,
+            "package": packageOverride ?? variant.packageName ?? phone.package,
             "versionCode": variant == .ns125la ? 100 : phone.versionCode,
             "token": 0,
             "pubkey": try identity.publicKey().base64EncodedString(),
