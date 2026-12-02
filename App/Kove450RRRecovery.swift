@@ -97,7 +97,7 @@ final class Kove450RRRecovery: @unchecked Sendable {
     private func install(_ next: Kove450RRConnection) throws {
         condition.lock(); defer { condition.unlock() }
         guard !cancelled else { throw TailingError.closed }
-        try checkForStopCommand()
+        try connection.retireForRecovery()
         connection = next
         generation += 1
     }
@@ -146,6 +146,7 @@ final class Kove450RRRecovery: @unchecked Sendable {
                 let detected = now
                 let cause = connection.termination ?? Failure.classify(error, on: .video)
                 log("KOVE450RR gen=\(generation) ended \(cause.diagnostic)")
+                try checkForStopCommand()
                 guard let context, projected, cause.retryable else { throw error }
                 connection.close()
                 // Invalidate even if the previous attempt failed after its OK.

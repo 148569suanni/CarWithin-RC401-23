@@ -262,20 +262,65 @@ enum Kove450RRRecoverySmoke {
         }
         do {
             let parsed = DispatchSemaphore(value: 0), deliver = DispatchSemaphore(value: 0)
-            var policy = Fixture.policy; policy.delays = [0.65, 0.65, 0.65]
-            let f = try Fixture(policy: policy) { line in
+            let f = try Fixture { line in
                 if line.contains("control event=mirrorControl") {
-                    parsed.signal(); _ = deliver.wait(timeout: .now() + 3)
+                    parsed.signal(); _ = deliver.wait(timeout: .now() + 6)
                 }
             }
             defer { deliver.signal(); f.shutdown() }
             let pair = try f.project(source); try pair.control.write(stopPacket)
-            try expect(parsed.wait(timeout: .now() + 1) == .success, "control reader decoded the stop")
+            try expect(parsed.wait(timeout: .now() + 2) == .success, "control reader decoded the stop")
             pair.video.close(reset: true)
-            try eventually("other channel failed concurrently") { f.hasLog("recovery attempt=1/3") }
-            deliver.signal()
-            try eventually("decoded stop overrides transport failure during backoff") { f.hasLog("stopCommand superseded") }
-            try f.expectNoDial(800)
+            // Keep the logger blocked beyond the first backoff. The worker must already see the stop.
+            try eventually("decoded stop published before its log callback returns", seconds: 2) {
+                f.hasLog("gen=1 ended channel=control reason=stopCommand")
+            }
+            try f.expectNoDial()
+            try expect(!f.hasLog("recovery attempt="), "started recovery after a decoded stop")
+        }
+        do {
+            let reset = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+            let parsed = DispatchSemaphore(value: 0)
+            let f = try Fixture { line in
+                // Hold both the failing socket and the worker before either can close the control socket.
+                if line.contains("video failed:") || line.contains("send failed:") ||
+                    (line.contains("gen=1 ended") && line.contains("reason=io(")) {
+                    reset.signal(); _ = resume.wait(timeout: .now() + 6)
+                }
+                if line.contains("control event=mirrorControl") { parsed.signal() }
+            }
+            defer { resume.signal(); resume.signal(); f.shutdown() }
+            let pair = try f.project(source)
+            pair.video.close(reset: true)
+            try expect(reset.wait(timeout: .now() + 2) == .success, "RST recorded on current pair")
+            try pair.control.write(stopPacket)
+            try expect(parsed.wait(timeout: .now() + 2) == .success, "stop decoded after RST")
+            resume.signal(); resume.signal()
+            try eventually("stop supersedes RST on the current pair") {
+                f.states.get().contains { $0.contains("mirrorControl/type=0") }
+            }
+            try f.expectNoDial()
+        }
+        do {
+            let oldReader = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+            let f = try Fixture { line in
+                if line.contains("control event=funSwitch") {
+                    oldReader.signal(); _ = resume.wait(timeout: .now() + 8)
+                }
+            }
+            defer { resume.signal(); f.shutdown() }
+            let pair = try f.project(source)
+            let first = Data(#"{"fun":"funSwitch"}"#.utf8)
+            try pair.control.write(Data([0x45,0x59,0,0,0,UInt8(first.count),0,0,0,0]) + first + stopPacket)
+            try expect(oldReader.wait(timeout: .now() + 2) == .success, "old control reader held before the next frame")
+            pair.video.close(reset: true)
+            let live = try f.handshake(2)
+            f.send(try source.frame(phase: 1, key: true)); try live.firstColor(1)
+            resume.signal()
+            f.send(try source.frame(phase: 2, key: true)); try live.updatedColor(2)
+            try f.expectNoDial()
+            try expect(f.logCount("control TCP port=") == 2 && !f.hasLog("control event=mirrorControl"),
+                       "retired reader affected the new pair")
         }
         do {
             let f = try Fixture(); defer { f.shutdown() }
@@ -293,7 +338,7 @@ enum Kove450RRRecoverySmoke {
             try eventually("initial EOF is terminal") { f.hasLog("gen=1 ended channel=control reason=eof") }
             try f.expectNoDial()
         }
-        print("PASS recovery: explicit stop, mismatched full OK, and loss before initial projection do not retry")
+        print("PASS recovery: stop before/after video RST with blocked callbacks, retired reader, mismatched full OK, and loss before initial projection")
     }
 
     private static func cancellation(_ source: SyntheticSource) throws {

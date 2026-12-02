@@ -52,6 +52,7 @@ final class Kove450RRConnection: @unchecked Sendable {
     private var started = false
     private var failure: Error?
     private var terminal: Failure?
+    private var retired = false
     private var openingTimer: DispatchSourceTimer?
     private var openingDeadline: TimeInterval?
     var termination: Failure? { condition.lock(); defer { condition.unlock() }; return terminal }
@@ -163,19 +164,36 @@ final class Kove450RRConnection: @unchecked Sendable {
     private func receiveControl(_ socket: TailingSocket) {
         do {
             while true {
-                let event = try EryaProtocol.readControl(messageReader(socket))
-                let fun = event["fun"] as? String ?? ""
+                let body = try EryaProtocol.readControlBody(messageReader(socket))
+                guard let (fun, stop) = try recordControl(body) else { return }
+                if stop { close() }
                 log("KOVE450RR control event=\(["funSwitch", "mirrorControl", "closeHeart", "active"].contains(fun) ? fun : "omitted")")
-                // Stop local output on this incoming event. The official app sends
-                // a separate outgoing message named "mirror".
-                if fun == "mirrorControl", String(describing: event["type"] ?? "") == "0" {
-                    fail(TailingError.protocolFailure("450RR 收到 mirrorControl/type=0，已停止本机输出"),
-                         channel: .control, reason: .stopCommand)
-                    return
-                }
+                if stop { return }
                 // No control replies, vehicle commands, location, identity, or OTA requests.
             }
         } catch { fail(error, channel: .control) }
+    }
+
+    // Decide whether this pair owns the command under the same lock as retirement.
+    // Only bounded JSON decoding and state publication are inside the lock, never I/O or logs.
+    private func recordControl(_ body: Data) throws -> (String, Bool)? {
+        condition.lock(); defer { condition.unlock() }
+        guard !retired, terminal == nil || terminal?.retryable == true else { return nil }
+        let event = try EryaProtocol.decodeControl(body)
+        let fun = event["fun"] as? String ?? ""
+        let stop = fun == "mirrorControl" && String(describing: event["type"] ?? "") == "0"
+        if stop {
+            terminal = Failure(channel: .control, reason: .stopCommand)
+            failure = TailingError.protocolFailure("450RR 收到 mirrorControl/type=0，已停止本机输出")
+            condition.broadcast()
+        }
+        return (fun, stop)
+    }
+
+    func retireForRecovery() throws {
+        condition.lock(); defer { condition.unlock() }
+        if terminal?.reason == .stopCommand, let failure { throw failure }
+        retired = true
     }
 
     private func periodicLoop(_ socket: TailingSocket) {
@@ -264,15 +282,11 @@ final class Kove450RRConnection: @unchecked Sendable {
     private func fail(_ error: Error, channel: Channel, reason: Failure.Reason? = nil, onlyWhileOpening: Bool = false) {
         condition.lock()
         let report = !closed && failure == nil && (!onlyWhileOpening || openingTimer != nil)
-        // The control reader can finish parsing an explicit stop just after the other
-        // socket reported a reset. Give it precedence on this instance only.
-        let lateStop = reason == .stopCommand && terminal?.retryable == true
-        if report || lateStop {
+        if report {
             terminal = reason.map { Failure(channel: channel, reason: $0) } ?? Failure.classify(error, on: channel)
             failure = error
         }
         condition.broadcast(); condition.unlock()
-        if lateStop { log("KOVE450RR control stopCommand superseded transport failure") }
         if report { log("KOVE450RR \(channel.rawValue) failed: \(error.localizedDescription)"); close() }
     }
 

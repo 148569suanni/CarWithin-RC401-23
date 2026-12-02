@@ -96,6 +96,18 @@ code += '    func checkBrands() {\n' + brands + '''
         next.restore(); next.loadMotorcycleAddress()
         precondition(next.outputMode == .kove450RRManIsland2 && next.motorcycleAddressField.text == "192.0.2.22")
         precondition(next.eryaVideoPortField.text == "13011" && next.eryaControlPortField.text == "13013")
+        // Older test builds used these numbers while keeping the same per-model address keys.
+        for oldID in [28, 32, 35] {
+            defaults.set(oldID, forKey: "headUnitOutputV2")
+            let upgraded = KoveSettingsFixture(defaults: defaults)
+            upgraded.restore()
+            precondition(upgraded.outputMode != .kove450RRManIsland2 && defaults.integer(forKey: "headUnitOutputV2") == oldID)
+            upgraded.headUnitOutput.selectedSegmentIndex = HeadUnitOutput.kove450RRManIsland2.menuIndex
+            upgraded.loadMotorcycleAddress()
+            upgraded.persistSelection()
+            precondition(defaults.integer(forKey: "headUnitOutputV2") == 45 && upgraded.motorcycleAddressField.text == "192.0.2.22")
+            precondition(upgraded.eryaVideoPortField.text == "13011" && upgraded.eryaControlPortField.text == "13013")
+        }
         defaults.set(9999, forKey: "headUnitOutputV2"); defaults.set(1, forKey: "headUnitOutput")
         restore(); precondition(outputMode == .carLife)
     }
@@ -105,7 +117,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: IDs 0...45, retired ID 27, brand menus, independent JPEG/H.264 IP and ports, restart")
+    print("PASS settings: IDs 0...45, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))
