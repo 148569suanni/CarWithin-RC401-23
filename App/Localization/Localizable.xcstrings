@@ -1,6 +1,173 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "仪表已连接，等待编码器输出…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Cluster connected. Waiting for encoder output…"}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "仪表已连接，等待编码器输出…"}}
+      }
+    },
+    "解码器未输出当前画面": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "The decoder produced no image for the current picture."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "解码器未输出当前画面"}}
+      }
+    },
+    "凯越 450RR 曼岛Ⅱ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KOVE 450RR Isle of Man II"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凯越 450RR 曼岛Ⅱ"
+          }
+        }
+      }
+    },
+    "640×352 · H.264 · 目标 30 FPS · 原厂仪表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "640×352 · H.264 · Target 30 FPS · Original cluster"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "640×352 · H.264 · 目标 30 FPS · 原厂仪表"
+          }
+        }
+      }
+    },
+    "请停车并退出凯越官方 App，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 为 192.168.13.1，视频端口为 11111，控制端口为 11113。请使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。如投屏异常中断，请重新启动 CarPlay。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While parked, exit the official KOVE app, join the instrument cluster's Wi-Fi, open the projection screen on the cluster, and start CarPlay. The default IP address is 192.168.13.1, with video on port 11111 and control on port 11113. Use your iPhone for interaction. Audio is played through your iPhone or a Bluetooth device. If projection is unexpectedly interrupted, restart CarPlay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请停车并退出凯越官方 App，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 为 192.168.13.1，视频端口为 11111，控制端口为 11113。请使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。如投屏异常中断，请重新启动 CarPlay。"
+          }
+        }
+      }
+    },
+    "加入仪表 Wi-Fi 后启动 CarPlay。车型说明和连接参数可在输出设置中查看。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join the cluster Wi-Fi and start CarPlay. See output settings for model notes and connection details."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入仪表 Wi-Fi 后启动 CarPlay。车型说明和连接参数可在输出设置中查看。"
+          }
+        }
+      }
+    },
+    "已通过原厂仪表实车投屏验证。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projection verified on the original instrument cluster."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已通过原厂仪表实车投屏验证。"
+          }
+        }
+      }
+    },
+    "等待 CarPlay 视频源连接…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the CarPlay video source…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待 CarPlay 视频源连接…"
+          }
+        }
+      }
+    },
+    "CarPlay 视频源已断开，等待重新连接。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CarPlay video source disconnected. Waiting for it to reconnect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay 视频源已断开，等待重新连接。"
+          }
+        }
+      }
+    },
+    "仪表已连接，等待有效 CarPlay 关键帧…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cluster connected. Waiting for a valid CarPlay keyframe…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表已连接，等待有效 CarPlay 关键帧…"
+          }
+        }
+      }
+    },
+    "视频源格式已改变，等待 H.264 关键帧。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video source format changed. Waiting for an H.264 keyframe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频源格式已改变，等待 H.264 关键帧。"
+          }
+        }
+      }
+    },
     "九号蓝牙自动唤醒": {
       "extractionState": "manual",
       "localizations": {
