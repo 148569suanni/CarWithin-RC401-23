@@ -51,7 +51,7 @@ code = prefix + methods + '\n    func restore() {\n' + restore + '    }\n'
 code += '    func persistSelection() {\n' + save_id + '\n    }\n'
 code += '    func checkBrands() {\n' + brands + '''
         let kove = brands.filter { $0.1.contains(.kove450RRManIsland2) }
-        precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.koveInstrument))
+        precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.kove450RR) && !kove[0].1.contains(.koveInstrument))
         precondition(brands.filter { $0.1.contains(.sundiroNS125LA) }.first?.0 == CWL("本田"))
         precondition(brands.filter { $0.1.contains(.zxmoto25) }.first?.0 == CWL("张雪"))
     }
@@ -60,8 +60,16 @@ code += '    func checkBrands() {\n' + brands + '''
             .ninebot43, .zeehoSEPlus, .zeehoAE2, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR,
             .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200,
             .kove450Rally, .kove800X, .shouqu, .zeehoAE4i, .koveInstrument, .zxmoto25, .zxmoto26, .ns150la,
-            .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zeehoAE5i]
-        for (id, expected) in Array(known.enumerated()) + [(45, .kove450RRManIsland2)] {
+            .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zeehoAE5i, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR,
+            .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2]
+        for (id, expected) in known.enumerated() {
+            precondition(expected.rawValue == id)
+            if expected == .koveInstrument {
+                defaults.set(id, forKey: "headUnitOutputV2")
+                restore()
+                precondition(outputMode == .browser && !HeadUnitOutput.menuOrder.contains(expected))
+                continue
+            }
             defaults.set(id, forKey: "headUnitOutputV2")
             restore()
             precondition(outputMode == expected && expected.rawValue == id)
@@ -76,12 +84,12 @@ code += '    func checkBrands() {\n' + brands + '''
             loadMotorcycleAddress()
             persistSelection()
         }
-        select(.koveInstrument)
+        select(.kove450RR)
         motorcycleAddressField.text = "192.0.2.11"; eryaVideoPortField.text = "12011"; eryaControlPortField.text = "12013"
         select(.kove450RRManIsland2)
         precondition(motorcycleAddressField.text == "192.168.13.1" && eryaVideoPortField.text == "11111" && eryaControlPortField.text == "11113")
         motorcycleAddressField.text = "192.0.2.22"; eryaVideoPortField.text = "13011"; eryaControlPortField.text = "13013"
-        select(.koveInstrument)
+        select(.kove450RR)
         precondition(motorcycleAddressField.text == "192.0.2.11" && eryaVideoPortField.text == "12011" && eryaControlPortField.text == "12013")
         select(.kove450RRManIsland2)
         let next = KoveSettingsFixture(defaults: defaults)
@@ -97,7 +105,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: upstream IDs 0...34, test1 28 restores ZX25, KOVE 45, brand menus, independent IP/ports and restart")
+    print("PASS settings: IDs 0...45, retired ID 27, brand menus, independent JPEG/H.264 IP and ports, restart")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))

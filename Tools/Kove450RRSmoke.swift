@@ -16,7 +16,7 @@ private final class Box<T>: @unchecked Sendable {
     func get() -> T { lock.lock(); defer { lock.unlock() }; return value }
     func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
 }
-enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25 } }
+enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS } }
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false
