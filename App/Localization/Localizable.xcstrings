@@ -23613,6 +23613,40 @@
           }
         }
       }
+    },
+    "NS150GX（25 款）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NS150GX (2025)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NS150GX（25 款）"
+          }
+        }
+      }
+    },
+    "已通过新大洲本田 NS150GX（25 款）实车投屏验证。先在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi 并退出原厂新大洲本田 App，打开仪表手机互联页面，再在这里启动 CarPlay。仪表 IP 留空时自动取本机网段 .1（默认 192.168.49.1）。投屏窗口为 800×350，声音沿用 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified on a real Sundiro Honda NS150GX (2025) instrument. Join the DIRECT-go-SDH- Wi-Fi in Settings, quit the official Sundiro Honda app, open the phone-link page on the instrument, then start CarPlay here. Leave IP blank to use the .1 gateway (default 192.168.49.1). Projection area is 800×350; audio stays on the iPhone or Bluetooth, and operate CarPlay on iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已通过新大洲本田 NS150GX（25 款）实车投屏验证。先在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi 并退出原厂新大洲本田 App，打开仪表手机互联页面，再在这里启动 CarPlay。仪表 IP 留空时自动取本机网段 .1（默认 192.168.49.1）。投屏窗口为 800×350，声音沿用 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
