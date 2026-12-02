@@ -35,10 +35,10 @@ final class ThinkerRideBLE {
                    "NS150GX 2025 uses its EasyConn variant and 2x 800x350 canvas")
         try expect(MotorcycleProfile.ns150gx25.menuTitle == MotorcycleProfile.ns150gx25.title, "verified NS150GX (2025) menu title omits experimental suffix")
         let rt150e = MotorcycleProfile.zongshenRT150E.pxcProfile
-        try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
+        try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.pxcVariant == .ns125la && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E], "PXC package override is exclusive to RT150E")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25],
-                   "existing motorcycle profiles retain the standard PXC variant")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E],
+                   "only known profiles use nonstandard PXC variants")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove625X.menuTitle == MotorcycleProfile.kove625X.title, "verified 625X menu title")
         try expect(MotorcycleProfile.koveInstrument.menuTitle == MotorcycleProfile.koveInstrument.title + CWL("（实验）"), "Erya remains experimental")
