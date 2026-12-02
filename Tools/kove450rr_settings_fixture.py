@@ -54,13 +54,18 @@ code += '    func checkBrands() {\n' + brands + '''
         precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.koveInstrument))
         precondition(brands.filter { $0.1.contains(.sundiroNS125LA) }.first?.0 == CWL("本田"))
         precondition(brands.filter { $0.1.contains(.zxmoto25) }.first?.0 == CWL("张雪"))
+        for (mode, brand) in [(HeadUnitOutput.ns150gx25, CWL("本田")),
+                              (.zongshenRT150E, CWL("赛科龙")), (.zeehoAE5i, CWL("极核"))] {
+            let matches = brands.filter { $0.1.contains(mode) }
+            precondition(matches.count == 1 && matches[0].0 == brand)
+        }
     }
     func verify() {
         let known: [HeadUnitOutput] = [.browser, .carLife, .airPlay, .tailing, .ninebot, .zeeho, .ninebotSeven,
             .ninebot43, .zeehoSEPlus, .zeehoAE2, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR,
             .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200,
             .kove450Rally, .kove800X, .shouqu, .zeehoAE4i, .koveInstrument, .zxmoto25, .zxmoto26, .ns150la,
-            .sundiroNS125LA, .kove450RRManIsland2]
+            .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zeehoAE5i, .kove450RRManIsland2]
         for (id, expected) in known.enumerated() {
             defaults.set(id, forKey: "headUnitOutputV2")
             restore()
@@ -70,6 +75,9 @@ code += '    func checkBrands() {\n' + brands + '''
             precondition(HeadUnitOutput.menuOrder.filter { $0 == expected }.count == 1)
         }
         checkBrands()
+        precondition(HeadUnitOutput.ns150gx25.motorcycleProfile == .ns150gx25)
+        precondition(HeadUnitOutput.zongshenRT150E.motorcycleProfile == .zongshenRT150E)
+        precondition(HeadUnitOutput.zeehoAE5i.zeehoProfile == .zeehoAE5i)
         func select(_ mode: HeadUnitOutput) {
             headUnitOutput.selectedSegmentIndex = mode.menuIndex
             if motorcycleLoadedAddressKey != nil { saveMotorcycleAddress() }
@@ -88,6 +96,17 @@ code += '    func checkBrands() {\n' + brands + '''
         next.restore(); next.loadMotorcycleAddress()
         precondition(next.outputMode == .kove450RRManIsland2 && next.motorcycleAddressField.text == "192.0.2.22")
         precondition(next.eryaVideoPortField.text == "13011" && next.eryaControlPortField.text == "13013")
+        // Old test builds used both IDs. Even with saved 450RR settings, restore their upstream owners.
+        defaults.set("192.0.2.32", forKey: "motorcycleIP-" + MotorcycleProfile.ns150gx25.rawValue)
+        for (oldID, owner) in [(28, HeadUnitOutput.zxmoto25), (32, .ns150gx25)] {
+            defaults.set(oldID, forKey: "headUnitOutputV2")
+            next.restore(); next.loadMotorcycleAddress()
+            precondition(next.outputMode == owner && defaults.integer(forKey: "headUnitOutputV2") == oldID)
+            if owner == .ns150gx25 { precondition(next.motorcycleAddressField.text == "192.0.2.32") }
+        }
+        select(.kove450RRManIsland2)
+        precondition(defaults.integer(forKey: "headUnitOutputV2") == 35 && motorcycleAddressField.text == "192.0.2.22")
+        precondition(eryaVideoPortField.text == "13011" && eryaControlPortField.text == "13013")
         defaults.set(9999, forKey: "headUnitOutputV2"); defaults.set(1, forKey: "headUnitOutput")
         restore(); precondition(outputMode == .carLife)
     }
@@ -97,7 +116,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: upstream IDs 0...31, test1 28 restores ZX25, KOVE 32, brand menus, independent IP/ports and restart")
+    print("PASS settings: upstream IDs 0...34, legacy 28/32 restore ZX25/NS150GX, KOVE 35, brand menus, independent IP/ports and restart")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))

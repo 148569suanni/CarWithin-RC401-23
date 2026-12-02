@@ -3,7 +3,8 @@ import Foundation
 /// Stable IDs are saved independently of menu order.
 enum MotorcycleProfile: String, CaseIterable {
     case cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550
-    case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, kove450RRManIsland2
+    case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, ns150gx25
+    case zongshenRT150E, kove450RRManIsland2
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove450RRH264 }
     var transport: Transport {
@@ -25,22 +26,25 @@ enum MotorcycleProfile: String, CaseIterable {
             .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱 480×208", .koveInstrument: "凯越仪表",
             .ns150la: "新大洲本田 NS150LA",
             .sundiroNS125LA: "本田 NS125LA 5 寸",
+            .ns150gx25: "NS150GX（25 款）",
+            .zongshenRT150E: "赛科龙 RT150E 5 寸",
             .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ"]
         return CWL(names[self]!)
     }
-    var menuTitle: String { self == .shouqu || self == .kove625X || self == .kove450RRManIsland2 ? title : title + CWL("（实验）") }
+    var menuTitle: String { self == .shouqu || self == .kove625X || self == .ns150gx25 || self == .kove450RRManIsland2 ? title : title + CWL("（实验）") }
     var width: Int {
-        switch self { case .sundiroNS125LA: return 800; case .shouqu: return 960; case .kove625X, .koveInstrument, .kove450RRManIsland2: return 640; case .moriniXCape1200: return 1024
-        case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; default: return 1280 }
+        switch self { case .sundiroNS125LA: return 800; case .zongshenRT150E: return 480; case .shouqu: return 960; case .kove625X, .koveInstrument, .kove450RRManIsland2: return 640; case .moriniXCape1200: return 1024
+        case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
     }
     var height: Int {
-        switch self { case .kove450RRManIsland2: return 352; case .sundiroNS125LA: return 480; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
-        case .kove450Rally: return 640; case .kove800X: return 1024; case .ns150la: return 768; default: return 720 }
+        switch self { case .kove450RRManIsland2: return 352; case .sundiroNS125LA: return 480; case .zongshenRT150E: return 720; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
+        case .kove450Rally: return 640; case .kove800X: return 1024; case .ns150la: return 768; case .ns150gx25: return 700; default: return 720 }
     }
     var fps: Int { transport == .shouqu ? 5 : (transport == .yunmo || transport == .erya) ? 10 : 30 }
     /// 本田车机固定把自己放在 P2P 网关位。
     var defaultAddress: String {
         if self == .sundiroNS125LA || self == .kove450RRManIsland2 { return "192.168.13.1" }
+        if self == .zongshenRT150E { return "" }
         return transport == .yunmo ? "192.168.4.1" : ""
     }
     var usesEryaPorts: Bool { transport == .erya || transport == .kove450RRH264 }
@@ -75,6 +79,12 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .sundiroNS125LA {
             text += "\n" + CWL("适用 2025/2026 款 NS125LA ABS 版 5 寸 TFT；CBS 版是普通液晶仪表，没有视频通道，不适用。先在系统「设置 → WLAN」加入仪表热点 DIRECT-LA-xxxxxx（默认密码 12345678），在仪表上打开投屏页面，再在这里启动 CarPlay。仪表地址 192.168.13.1，画面按 800×480@30 协商。若连上就断，先强制退出官方「新大洲本田」App：它常驻占用 10920–10922 端口。iOS 没有 Wi-Fi Direct，只能加入车机热点，不能静默 P2P。")
         }
+        if self == .ns150gx25 {
+            return CWL("已通过新大洲本田 NS150GX（25 款）实车投屏验证。先在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi 并退出原厂新大洲本田 App，打开仪表手机互联页面，再在这里启动 CarPlay。仪表 IP 留空时自动取本机网段 .1（默认 192.168.49.1）。投屏窗口为 800×350，声音沿用 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。")
+        }
+        if self == .zongshenRT150E {
+            text += "\n" + CWL("赛科龙 RT150E（宗申 RT1E 5 寸 TFT，亿连 CarbitLink）：加入仪表热点 ZS_xxxx，仪表停在二维码互联页约 10 秒，强杀赛科龙 App 后启动。画面按仪表上报的 480×720@24 竖屏输出。")
+        }
         if transport == .thinkerRide { text += "\n" + CWL("先扫描并选择自己的仪表蓝牙。连接会执行配对和投屏启停，请按仪表提示确认。") }
         if self == .kove450Rally { text += "\n" + CWL("连接过程中，在仪表上长按向上键开启投屏。") }
         if self == .cfmoto675SRR { text += "\n" + CWL("部分固件使用 Wi-Fi Direct；需先确认 iPhone 能加入仪表网络，不能保证所有固件可用。") }
@@ -82,12 +92,24 @@ enum MotorcycleProfile: String, CaseIterable {
         return text
     }
     var pxcProfile: CfmotoProfile {
+        if self == .zongshenRT150E {
+            return .init(width: 480, height: 720, fps: 24, bitrate: 4_194_304,
+                         label: title, discoversEasyConn: true, pxcVariant: .ns125la,
+                         packageOverride: "net.easyconn.carman.easyride")
+        }
         if self == .sundiroNS125LA {
             // 实车：800×480，wantFps=0，按 24 FPS 编；bitRate 请求 4 194 304。
             return .init(width: 800, height: 480, fps: 24, bitrate: 4_194_304,
                          label: title, discoversEasyConn: true, pxcVariant: .ns125la)
         }
-        return .init(width: width, height: height, fps: 30, bitrate: self == .ns150la ? 4_000_000 : 3_500_000,
-              label: title, discoversEasyConn: true, pxcVariant: self == .ns150la ? .ns150la : .standard)
+        let variant: PxcConnection.Variant
+        let bitrate: Int
+        switch self {
+        case .ns150la: variant = .ns150la; bitrate = 4_000_000
+        case .ns150gx25: variant = .ns150gx25; bitrate = 4_000_000
+        default: variant = .standard; bitrate = 3_500_000
+        }
+        return .init(width: width, height: height, fps: 30, bitrate: bitrate,
+                     label: title, discoversEasyConn: true, pxcVariant: variant)
     }
 }
