@@ -83,7 +83,7 @@ final class MotorcycleOutput {
              requestKeyframe: @escaping () -> Void) {
             self.queue = queue
             self.eryaVideoPort = eryaVideoPort; self.eryaControlPort = eryaControlPort
-            self.erya = profile.transport == .erya ? EryaConnection(log: onLog) : nil
+            self.erya = profile.transport == .erya ? EryaConnection(ityH264: profile == .kove650, log: onLog) : nil
             self.kove450RR = profile.transport == .kove450RRH264 ? Kove450RRConnection(log: onLog) : nil
             self.profile = profile
             self.encodeWidth = profile.width
@@ -111,6 +111,8 @@ final class MotorcycleOutput {
                     guard active else { return }
                     queue.sync { encodeWidth = size.0; encodeHeight = size.1 }
                     report("仪表已连接，等待 CarPlay 画面…")
+                    let ityH264 = profile == .kove650
+                    let sendFPS = ityH264 ? 25 : profile.fps
                     var first = true
                     var nextFrame = ProcessInfo.processInfo.systemUptime
                     while active {
@@ -122,9 +124,9 @@ final class MotorcycleOutput {
                         }
                         let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
                         if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
-                        nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(profile.fps)
+                        nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(sendFPS)
                         guard active else { break }
-                        if yunmo != nil || shouqu != nil || erya != nil {
+                        if yunmo != nil || shouqu != nil || (erya != nil && !ityH264) {
                             try yunmo?.waitWritable(); try erya?.waitWritable()
                             let jpeg: Data? = try queue.sync {
                                 guard active, let image = latest else { return nil }
@@ -146,7 +148,7 @@ final class MotorcycleOutput {
                         let result = queue.sync { () -> H264EncodedFrame? in
                             guard active, let image = latest else { return nil }
                             if kove450RR != nil { revision = lock.withLock { pictureRevision } }
-                            return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
+                            return autoreleasepool { encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first) }
                         }
                         guard let result else {
                             if kove450RR != nil {
@@ -160,16 +162,16 @@ final class MotorcycleOutput {
                                 Thread.sleep(forTimeInterval: 0.05)
                                 recovered = queue.sync {
                                     guard let image = latest else { return nil }
-                                    return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
+                                    return autoreleasepool { encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true) }
                                 }
                             }
                             guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
-                            try thinker?.send(recovered.data)
+                            if let erya { try erya.sendH264(recovered.data) }
+                            else { try thinker?.send(recovered.data) }
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                             continue
                         }
-                        try thinker?.send(result.data)
                         if let revision, let kove450RR {
                             let ms = CMTimeConvertScale(result.presentationTime, timescale: 1000, method: .roundTowardZero).value
                             let sent = try kove450RR.send(result.data, milliseconds: UInt32(truncatingIfNeeded: ms)) {
@@ -177,6 +179,8 @@ final class MotorcycleOutput {
                             }
                             guard sent else { continue }
                         }
+                        if let erya { try erya.sendH264(result.data) }
+                        else { try thinker?.send(result.data) }
                         first = false
                         report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264", revision: revision)
                     }
@@ -251,7 +255,7 @@ final class MotorcycleOutput {
             queue.async { [self] in
                 defer { lock.withLock { queued -= 1 } }
                 guard lock.withLock({ !cancelled && acceptingFrames }) else { return }
-                decode(data, keyframe: keyframe)
+                autoreleasepool { decode(data, keyframe: keyframe) }
             }
         }
 
@@ -315,7 +319,7 @@ final class MotorcycleOutput {
                 if encoder == nil {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
                     encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
-                                              fps: profile.fps,
+                                              fps: profile == .kove650 ? 25 : profile.fps,
                                               bitrate: kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3,
                                               profileLevel: kove450RR != nil ? kVTProfileLevel_H264_Main_3_0 : kVTProfileLevel_H264_Baseline_AutoLevel) { [weak self] result in
                         guard let self else { return }

@@ -57,7 +57,8 @@ struct SupporterDirectory: Codable {
             Contributor(name: "gan-jibamao", contribution: "本田 NS125LA iOS 适配与实车测试", category: "code", github: "gan-jibamao"),
             Contributor(name: "zs1211", contribution: "本田 NS125LA 协议资料", category: "research", github: "zs1211"),
             Contributor(name: "DavidPisces", contribution: "画中画关闭后重开与恢复修复", category: "code", github: "DavidPisces"),
-            Contributor(name: "圖圖🚗📱", contribution: "首驱仪表适配与实车测试", category: "test")
+            Contributor(name: "圖圖🚗📱", contribution: "首驱仪表适配与实车测试", category: "test"),
+            Contributor(name: "Leon", contribution: "提供 10 个实验仪表档位的适配源码", category: "code")
         ]
         return bundled + contributors.filter { person in
             !bundled.contains { $0.name == person.name || (person.github != nil && $0.github == person.github) }

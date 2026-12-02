@@ -28,6 +28,7 @@ struct ReceiverConfiguration {
     var carLifeAddress: String?
     var zeehoAddress: String?
     var zeehoAutomaticAddress = false
+    var zeehoQianjiang = false
     var zeehoProfile: TailingDisplayProfile = .zeeho62
     var zeehoFrameRate: ZeehoFrameRate = .fps25
     var zeehoVideoMode: ZeehoVideoMode = .transcode

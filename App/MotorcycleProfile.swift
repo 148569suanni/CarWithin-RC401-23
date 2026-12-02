@@ -6,14 +6,17 @@ enum MotorcycleProfile: String, CaseIterable {
     case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, ns150gx25
     case zongshenRT150E, kove450RRManIsland2
 
-    enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove450RRH264 }
+    case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
+
+    enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264 }
     var transport: Transport {
         switch self {
-        case .koveInstrument: return .erya
+        case .koveInstrument, .kove650, .kove450RR: return .erya
+        case .kove800XTravel24: return .kove24
         case .kove450RRManIsland2: return .kove450RRH264
         case .shouqu: return .shouqu
         case .kove625X, .moriniXCape1200: return .yunmo
-        case .kove450Rally, .kove800X: return .thinkerRide
+        case .kove450Rally, .kove800X, .kove450R: return .thinkerRide
         default: return .easyConn
         }
     }
@@ -27,16 +30,21 @@ enum MotorcycleProfile: String, CaseIterable {
             .ns150la: "新大洲本田 NS150LA",
             .sundiroNS125LA: "本田 NS125LA 5 寸",
             .ns150gx25: "NS150GX（25 款）",
-            .zongshenRT150E: "赛科龙 RT150E 5 寸", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ"]
+            .zongshenRT150E: "赛科龙 RT150E 5 寸",
+            .kove650: "凯越 650", .qjSaisai600RS: "钱江 26 款赛 600RS 竞技版",
+            .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
+            .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
+            .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
+            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ"]
         return CWL(names[self]!)
     }
     var menuTitle: String { self == .shouqu || self == .kove625X || self == .ns150gx25 ? title : title + CWL("（实验）") }
     var width: Int {
-        switch self { case .sundiroNS125LA: return 800; case .zongshenRT150E: return 480; case .shouqu: return 960; case .kove625X, .koveInstrument, .kove450RRManIsland2: return 640; case .moriniXCape1200: return 1024
+        switch self { case .kove800XEasyConn: return 448; case .kove800XTravel24: return 600; case .vogeSR150C: return 480; case .kove450RR, .kove450RRManIsland2: return 640; case .sundiroNS125LA, .qjSaisai600RS, .cfmoto500SR, .kove450RRHighPerf: return 800; case .zongshenRT150E: return 480; case .shouqu: return 960; case .kove625X, .koveInstrument: return 640; case .moriniXCape1200: return 1024
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
     }
     var height: Int {
-        switch self { case .sundiroNS125LA: return 480; case .zongshenRT150E: return 720; case .kove450RRManIsland2: return 352; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
+        switch self { case .cfmoto500SR: return 386; case .kove800XEasyConn: return 832; case .kove800XTravel24: return 1024; case .vogeSR150C: return 800; case .kove450RR, .kove450RRManIsland2: return 352; case .kove650, .kove450R: return 640; case .sundiroNS125LA, .qjSaisai600RS, .kove450RRHighPerf: return 480; case .zongshenRT150E: return 720; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
         case .kove450Rally: return 640; case .kove800X: return 1024; case .ns150la: return 768; case .ns150gx25: return 700; default: return 720 }
     }
     var fps: Int { transport == .shouqu ? 5 : (transport == .yunmo || transport == .erya) ? 10 : 30 }
@@ -49,12 +57,14 @@ enum MotorcycleProfile: String, CaseIterable {
     var usesEryaPorts: Bool { transport == .erya || transport == .kove450RRH264 }
     var byteCatBLE: Bool { self == .kove450Rally }
     var detail: String {
+        if self == .kove650 { return "ITY · H.264 · 1280×640 · 25 FPS" }
         switch transport {
         case .kove450RRH264: return CWL("640×352 · H.264 · 目标 30 FPS · 原厂仪表")
         case .erya: return CWL("Erya · JPEG · 目标 10 FPS · 尺寸由仪表协商")
         case .shouqu: return CWL("480×208 · JPEG · 目标 5 FPS · 仪表逐帧拉取")
         case .easyConn: return CWL("EasyConn / PXC · H.264 · 尺寸由仪表协商")
         case .yunmo: return CWL("Yunmo · JPEG · 目标 10 FPS · 尺寸由仪表协商")
+        case .kove24: return "ThinkerRide · H.264 · 600×1024"
         case .thinkerRide: return "ThinkerRide · H.264 · \(width)×\(height) · 30 FPS"
         }
     }
@@ -82,10 +92,11 @@ enum MotorcycleProfile: String, CaseIterable {
             return CWL("已通过新大洲本田 NS150GX（25 款）实车投屏验证。先在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi 并退出原厂新大洲本田 App，打开仪表手机互联页面，再在这里启动 CarPlay。仪表 IP 留空时自动取本机网段 .1（默认 192.168.49.1）。投屏窗口为 800×350，声音沿用 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。")
         }
         if self == .zongshenRT150E {
-            text += "\n" + CWL("赛科龙 RT150E（宗申 RT1E 5 寸 TFT，亿连 CarbitLink）：加入仪表热点 ZS_xxxx，仪表停在二维码互联页约 10 秒，强杀赛科龙 App 后启动。画面按仪表上报的 480×720@24 竖屏输出。")
+            text += "\n" + CWL("赛科龙 RT150E（宗申 RT1E 5 寸 TFT）：加入仪表热点 ZS_xxxx，仪表停在二维码互联页约 10 秒，强杀赛科龙 App 后启动。画面按仪表上报的 480×720@24 竖屏输出。")
         }
+        if transport == .kove24 { text += "\n" + CWL("打开仪表互联页面并加入仪表 Wi-Fi，启动后会自动搜索仪表蓝牙。") }
         if transport == .thinkerRide { text += "\n" + CWL("先扫描并选择自己的仪表蓝牙。连接会执行配对和投屏启停，请按仪表提示确认。") }
-        if self == .kove450Rally { text += "\n" + CWL("连接过程中，在仪表上长按向上键开启投屏。") }
+        if self == .kove450Rally || self == .kove450R { text += "\n" + CWL("连接过程中，在仪表上长按向上键开启投屏。") }
         if self == .cfmoto675SRR { text += "\n" + CWL("部分固件使用 Wi-Fi Direct；需先确认 iPhone 能加入仪表网络，不能保证所有固件可用。") }
         if self == .zontes368G || self == .zontes703RR || self == .kove800X { text += "\n" + CWL("上游仍有部分功能或车型兼容性未确认，车把控制尚未接入。") }
         return text
@@ -100,6 +111,18 @@ enum MotorcycleProfile: String, CaseIterable {
             // 实车：800×480，wantFps=0，按 24 FPS 编；bitRate 请求 4 194 304。
             return .init(width: 800, height: 480, fps: 24, bitrate: 4_194_304,
                          label: title, discoversEasyConn: true, pxcVariant: .ns125la)
+        }
+        switch self {
+        case .kove800XEasyConn:
+            return .init(width: width, height: height, fps: 25, bitrate: 3_500_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .yilianTravel)
+        case .qjSaisai600RS:
+            return .init(width: width, height: height, fps: 25, bitrate: 3_500_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .qj600RS)
+        case .cfmoto500SR:
+            return .init(width: width, height: height, fps: 25, bitrate: 2_500_000,
+                         label: title, discoversEasyConn: true)
+        default: break
         }
         let variant: PxcConnection.Variant
         let bitrate: Int
