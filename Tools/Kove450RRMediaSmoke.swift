@@ -2,7 +2,7 @@ import Foundation
 import CoreImage
 import VideoToolbox
 
-enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25 } }
+enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS } }
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false

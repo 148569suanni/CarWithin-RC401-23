@@ -4,6 +4,11 @@ func cfmotoNegotiationSmoke() throws {
     func body(_ width: UInt16, _ height: UInt16, _ fps: UInt32 = 30, _ codec: UInt32 = 2) -> Data {
         var data = Data(); data.appendLE(width); data.appendLE(height); data.appendLE(fps); data.appendLE(codec); return data
     }
+    let yilian = try PxcConnection.captureConfiguration(body(450, 834), variant: .yilianTravel)
+    precondition(yilian.size == .init(width: 448, height: 832, fps: 30))
+    precondition(yilian.replyPayload == Data([0, 0, 0, 0, 0xc0, 1, 0x40, 3]))
+    let qj = try PxcConnection.captureConfiguration(body(800, 386), variant: .qj600RS)
+    precondition(qj.size.height == 386 && qj.replyPayload.count == 9 && qj.encoder == 2)
     let five = try PxcConnection.validatedMediaSize(body(800, 386))
     precondition(five.width == 800 && five.height == 386 && five.fps == 30)
     let zeroFive = try PxcConnection.captureConfiguration(body(800, 386, 0))

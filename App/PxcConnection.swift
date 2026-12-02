@@ -9,9 +9,9 @@ import Foundation
 /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
 final class PxcConnection: @unchecked Sendable {
     enum Variant: Equatable {
-        case standard, ns150la, ns125la, ns150gx25
+        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS
 
-        var packageName: String? { self == .standard ? nil : "com.sundirohonda.app" }
+        var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
         var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 }
         var usesWakeProbe: Bool { self == .ns150la || self == .ns150gx25 }
         var respondsToEveryPull: Bool { self == .ns150la || self == .ns150gx25 }
@@ -127,13 +127,14 @@ final class PxcConnection: @unchecked Sendable {
         let reportedFPS: UInt32?
         let encoder: UInt32
         let extensionFlag: UInt8?
+        let yilian: Bool
 
         var replyPayload: Data {
             var payload = Data()
             payload.appendLE(encoder)
             payload.appendLE(UInt16(size.width))
             payload.appendLE(UInt16(size.height))
-            if let extensionFlag { payload.append(extensionFlag) }
+            if !yilian, let extensionFlag { payload.append(extensionFlag) }
             return payload
         }
     }
@@ -154,13 +155,22 @@ final class PxcConnection: @unchecked Sendable {
         let requestedExtension = body.count >= 30 ? body[body.startIndex + 29] : 0
         let extensionFlag: UInt8?
         switch variant {
-        case .standard, .ns150gx25: extensionFlag = requestedExtension
+        case .standard, .qj600RS, .ns150gx25: extensionFlag = requestedExtension
+        case .yilianTravel: extensionFlag = nil
         case .ns150la: extensionFlag = nil
         case .ns125la: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
         }
-        return CaptureConfiguration(size: MediaSize(width: width & ~1, height: height % 2 == 0 ? height : height + 1, fps: fps),
-            reportedFPS: reportedFPS, encoder: (variant == .standard || variant == .ns150gx25) ? (encoder == 0 ? 2 : encoder) : 3,
-            extensionFlag: extensionFlag)
+        let yilian = variant == .yilianTravel
+        let size = yilian ? MediaSize(width: width & ~15, height: height & ~15, fps: fps)
+            : MediaSize(width: width & ~1, height: height % 2 == 0 ? height : height + 1, fps: fps)
+        let replyEncoder: UInt32
+        switch variant {
+        case .standard, .qj600RS, .ns150gx25: replyEncoder = encoder == 0 ? 2 : encoder
+        case .ns150la, .ns125la: replyEncoder = 3
+        case .yilianTravel: replyEncoder = 0
+        }
+        return CaptureConfiguration(size: size, reportedFPS: reportedFPS, encoder: replyEncoder,
+                                    extensionFlag: extensionFlag, yilian: yilian)
     }
 
     static func validatedMediaSize(_ body: Data) throws -> MediaSize {
@@ -385,6 +395,9 @@ final class PxcConnection: @unchecked Sendable {
             log("\(dashboard) 仪表下发 0x00010040：\(String(data: request.payload, encoding: .utf8) ?? "")")
             try reply(socket, request, payload: Data())
             log("\(dashboard) → 已回 0x00010041")
+        case Command.queryStatus where variant == .qj600RS || variant == .yilianTravel,
+             Command.queryTime where variant == .qj600RS || variant == .yilianTravel:
+            try travelClockReply(socket, request)
         case Command.queryTime where variant == .ns125la:
             log("\(dashboard) 仪表请求同步时间")
             try reply(socket, request, payload: try Self.queryTimeReply())
@@ -403,11 +416,46 @@ final class PxcConnection: @unchecked Sendable {
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
-            if (variant == .ns125la || variant == .ns150gx25), Self.needsGenericAck(request.command) {
+            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel), Self.needsGenericAck(request.command) {
                 try reply(socket, request, payload: Data())
                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
             }
         }
+    }
+
+    private func travelClockReply(_ socket: TailingSocket, _ request: TailingProtocol.Control) throws {
+        let replyCommand = request.command &+ 1
+        let payload = request.payload
+        let length = max(45, payload.count)
+        var out = Data(repeating: 0, count: length)
+        let copyLength = min(payload.count, length)
+        if copyLength > 0 { out.replaceSubrange(0..<copyLength, with: payload.prefix(copyLength)) }
+        if payload.count < 16 {
+            var head = Data()
+            head.appendLE(Int32(-2)); head.appendLE(Int32(0))
+            head.appendLE(Int32(1)); head.appendLE(Int32(0))
+            out.replaceSubrange(0..<16, with: head)
+        }
+        var stamp = ""
+        if payload.count >= 16 {
+            let end = min(payload.count, 16 + 29)
+            stamp = String(decoding: payload[16..<end], as: UTF8.self)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\0 "))
+        }
+        let year = Int(stamp.prefix(4)) ?? 0
+        let echo = payload.count >= 16 && !stamp.isEmpty && !(1969...1971).contains(year)
+        if !echo {
+            let now = Date()
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            let milliseconds = Int((now.timeIntervalSince1970 * 1000).truncatingRemainder(dividingBy: 1000))
+            let text = formatter.string(from: now) + String(format: ".%03d000000", milliseconds)
+            let bytes = Array(text.utf8).prefix(29)
+            if bytes.count > 0 { out.replaceSubrange(16..<(16 + bytes.count), with: bytes) }
+        }
+        try socket.write(TailingProtocol.control(replyCommand, payload: out))
+        log("\(dashboard) 仪表时间查询（\(payload.count) 字节）→ 回 0x\(String(replyCommand, radix: 16))（\(out.count) 字节，\(echo ? "回显" : "本机时间")）")
     }
 
     private func clientInfo(_ socket: TailingSocket, _ request: TailingProtocol.Control) throws {
@@ -431,7 +479,7 @@ final class PxcConnection: @unchecked Sendable {
             "phoneBrand": "Apple",
             "phoneModel": phone.model,
             "phoneOsVersion": phone.systemVersion,
-            "phoneOs": variant == .standard ? "iOS" : "Android",
+            "phoneOs": variant.packageName == nil ? "iOS" : "Android",
             "package": packageOverride ?? variant.packageName ?? phone.package,
             "versionCode": variant == .ns125la ? 100 : phone.versionCode,
             "token": 0,
@@ -442,7 +490,7 @@ final class PxcConnection: @unchecked Sendable {
             "supportFunction": variant == .ns125la ? supportFunction : 0,
             "appVersionFingerPrint": variant == .ns125la ? "1.0.0" : "carwithin"
         ]
-        if variant != .standard { replyObject["supportFunctionEx"] = 0 }
+        if variant.packageName != nil { replyObject["supportFunctionEx"] = 0 }
         try reply(socket, request, payload: try TailingProtocol.json(replyObject))
         condition.lock()
         self.huid = huid
@@ -535,7 +583,7 @@ final class PxcConnection: @unchecked Sendable {
             let changed = configured && (negotiated.width != size.width || negotiated.height != size.height)
             condition.unlock()
             guard !changed else { throw TailingError.protocolFailure("仪表会话内媒体尺寸发生变化，请重新连接") }
-            try socket.write(TailingProtocol.auxiliary(Command.configCapture + 1, token: request.token, payload: capture.replyPayload))
+            try socket.write(TailingProtocol.auxiliary(Command.configCapture + 1, token: variant == .yilianTravel ? 0 : request.token, payload: capture.replyPayload))
             if variant == .ns125la {
                 condition.lock()
                 let target = p2cChannel

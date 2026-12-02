@@ -64,6 +64,7 @@ final class NativeReceiver {
     var onNinebotState: ((String) -> Void)?
     var onMotorcycleState: ((String) -> Void)?
     private let motorcycle = MotorcycleOutput(name: "motorcycle")
+    private let kove24 = KoveOutput()
     private let koveVideoSource = KoveVideoSourceLease()
     private let motorcyclePXC = CfmotoOutput(name: "motorcycle-pxc")
     private let cfmoto5 = CfmotoOutput(name: "cfmoto5")
@@ -140,6 +141,7 @@ final class NativeReceiver {
                     self.zeeho.start(localAddress: configuration.address,
                         targetAddress: configuration.zeehoAutomaticAddress ? "" : target,
                         profile: configuration.zeehoProfile, frameRate: configuration.zeehoFrameRate,
+                        qianjiang: configuration.zeehoQianjiang,
                         bitrateOverride: configuration.zeehoBitrate.bitsPerSecond,
                         encodeProfile: configuration.zeehoEncodeProfile,
                         videoMode: configuration.zeehoVideoMode,
@@ -170,7 +172,12 @@ final class NativeReceiver {
                 let state: (String) -> Void = { [weak self] in self?.onMotorcycleState?($0) }
                 let log: (String) -> Void = { [weak self] in self?.log($0) }
                 let keyframe: () -> Void = { [weak self] in self?.requestKeyFrame(reason: "摩托车仪表解码恢复") }
-                if profile.transport == .easyConn {
+                if profile.transport == .kove24 {
+                    self.kove24.start(localAddress: configuration.address, profile: Kove800XProfile(topPadding: 110),
+                        onState: state, onLog: log, onControl: { [weak self] control in
+                            self?.queue.async { [weak self] in self?.press(control) }
+                        }, requestKeyframe: keyframe)
+                } else if profile.transport == .easyConn {
                     let phone = configuration.tailingPhoneInfo ?? TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
                         versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
                         model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
@@ -457,6 +464,7 @@ final class NativeReceiver {
         zeeho.stop()
         zeeho62.stop()
         ninebot.stop()
+        kove24.stop()
         koveVideoSource.invalidate()
         motorcycle.stop()
         motorcyclePXC.stop()
@@ -615,7 +623,8 @@ final class NativeReceiver {
                     }
                     if configuration.ninebotAddress != nil { self.ninebot.append(data, codec: codec, keyframe: keyframe) }
                     if let profile = configuration.motorcycleProfile {
-                        if profile.transport == .easyConn { self.motorcyclePXC.append(data, codec: codec, keyframe: keyframe) }
+                        if profile.transport == .kove24 { self.kove24.append(data, codec: codec, keyframe: keyframe) }
+                        else if profile.transport == .easyConn { self.motorcyclePXC.append(data, codec: codec, keyframe: keyframe) }
                         else if profile.transport != .kove450RRH264 || self.koveVideoSource.accepts(media.videoSourceID) {
                             self.motorcycle.append(data, codec: codec, keyframe: keyframe)
                         }
