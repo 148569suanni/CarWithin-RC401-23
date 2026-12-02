@@ -26,7 +26,7 @@ final class MotorcycleOutput {
     }
 
     func append(_ data: Data, codec: VideoCodec, keyframe: Bool) {
-        guard codec == .h264 else { return }
+        guard codec == .h264 else { session?.rejectKoveCodec(); return }
         session?.append(data, keyframe: keyframe)
     }
 
@@ -48,6 +48,7 @@ final class MotorcycleOutput {
         private var acceptingFrames = true
         private var queued = 0
         private var skipping = false
+        private var rejectedSourceCodec = false
         private var decoded: CVPixelBuffer?
         private var decodeError: Error?
         private var encoded: Result<H264EncodedFrame, Error>?
@@ -55,6 +56,7 @@ final class MotorcycleOutput {
         private var encodeWidth: Int
         private var encodeHeight: Int
         private let erya: EryaConnection?
+        private let kove450RR: Kove450RRConnection?
         private let eryaVideoPort: UInt16
         private let eryaControlPort: UInt16
         private let yunmo: YunmoConnection?
@@ -72,6 +74,9 @@ final class MotorcycleOutput {
         private var lastKeyframe = -Double.infinity
         private var lastCodecFailure = -Double.infinity
         private var status = ""
+        // Protected by lock; only the KOVE path attaches this revision to encoded frames.
+        private var pictureRevision: UInt64 = 0
+        private var statusRevision: UInt64?
 
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, device: UUID?,
              profile: MotorcycleProfile, eryaVideoPort: UInt16, eryaControlPort: UInt16, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
@@ -79,6 +84,7 @@ final class MotorcycleOutput {
             self.queue = queue
             self.eryaVideoPort = eryaVideoPort; self.eryaControlPort = eryaControlPort
             self.erya = profile.transport == .erya ? EryaConnection(log: onLog) : nil
+            self.kove450RR = profile.transport == .kove450RRH264 ? Kove450RRConnection(log: onLog) : nil
             self.profile = profile
             self.encodeWidth = profile.width
             self.encodeHeight = profile.height
@@ -97,19 +103,23 @@ final class MotorcycleOutput {
                 do {
                     let size: (Int, Int)
                     if let erya { size = try erya.start(local: localAddress, target: targetAddress, videoPort: eryaVideoPort, controlPort: eryaControlPort) }
+                    else if let kove450RR { size = try kove450RR.start(local: localAddress, target: targetAddress, videoPort: eryaVideoPort, controlPort: eryaControlPort) }
                     else if let shouqu { size = try shouqu.start() }
                     else if let yunmo { size = try yunmo.start(local: localAddress, target: targetAddress) }
                     else if let thinker, let device { size = try thinker.start(local: localAddress, target: targetAddress, device: device) }
                     else { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
                     guard active else { return }
-                    encodeWidth = size.0; encodeHeight = size.1
+                    queue.sync { encodeWidth = size.0; encodeHeight = size.1 }
                     report("仪表已连接，等待 CarPlay 画面…")
                     var first = true
                     var nextFrame = ProcessInfo.processInfo.systemUptime
                     while active {
-                        try erya?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
+                        try erya?.checkHealth(); try kove450RR?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
                         let ready = queue.sync { latest != nil }
-                        if !ready { Thread.sleep(forTimeInterval: 0.05); continue }
+                        if !ready {
+                            if kove450RR != nil { report(CWL("仪表已连接，等待有效 CarPlay 关键帧…")) }
+                            Thread.sleep(forTimeInterval: 0.05); continue
+                        }
                         let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
                         if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
                         nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(profile.fps)
@@ -132,11 +142,18 @@ final class MotorcycleOutput {
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")
                             continue
                         }
+                        var revision: UInt64?
                         let result = queue.sync { () -> H264EncodedFrame? in
                             guard active, let image = latest else { return nil }
+                            if kove450RR != nil { revision = lock.withLock { pictureRevision } }
                             return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
                         }
                         guard let result else {
+                            if kove450RR != nil {
+                                let hasPicture = queue.sync { latest != nil }
+                                report(hasPicture ? CWL("仪表已连接，等待编码器输出…") : CWL("仪表已连接，等待有效 CarPlay 关键帧…"))
+                                continue
+                            }
                             // 仪表已经拉帧，这里保留请求，等一帧可编码画面用关键帧补上。
                             var recovered: H264EncodedFrame?
                             for _ in 0..<20 where active && recovered == nil {
@@ -153,8 +170,15 @@ final class MotorcycleOutput {
                             continue
                         }
                         try thinker?.send(result.data)
+                        if let revision, let kove450RR {
+                            let ms = CMTimeConvertScale(result.presentationTime, timescale: 1000, method: .roundTowardZero).value
+                            let sent = try kove450RR.send(result.data, milliseconds: UInt32(truncatingIfNeeded: ms)) {
+                                lock.withLock { !cancelled && pictureRevision == revision }
+                            }
+                            guard sent else { continue }
+                        }
                         first = false
-                        report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
+                        report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264", revision: revision)
                     }
                 } catch {
                     if active {
@@ -162,14 +186,41 @@ final class MotorcycleOutput {
                         report("\(profile.title)连接失败：\(error.localizedDescription)")
                     }
                 }
-                erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+                erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
                 queue.async { [self] in close() }
             }
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
 
-        func cancel() { lock.withLock { cancelled = true }; erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close() }
+        func cancel() { lock.withLock { cancelled = true }; erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close() }
+
+        func rejectKoveCodec() {
+            guard kove450RR != nil, lock.withLock({
+                guard !cancelled, acceptingFrames, !rejectedSourceCodec else { return false }
+                rejectedSourceCodec = true
+                return true
+            }) else { return }
+            queue.async { [self] in
+                guard active else { return }
+                decoder?.invalidate(); decoder = nil
+                parameters = VideoParameterSets(codec: .h264); waitingForIDR = true
+                discardKovePicture()
+                report(CWL("视频源格式已改变，等待 H.264 关键帧。"))
+                requestKeyframe()
+            }
+        }
+
+        // Decode failure or parameter replacement invalidates the cached picture.
+        // Inactivity alone does not: static/low-frame-rate pages remain valid.
+        private func discardKovePicture() {
+            guard kove450RR != nil else { return }
+            latest = nil; lastKeyframe = -.infinity
+            lock.withLock {
+                pictureRevision &+= 1
+                decoded = nil; decodeError = nil; encoded = nil
+            }
+        }
 
         func append(_ data: Data, keyframe: Bool) {
             let (accepted, needsKeyframe) = lock.withLock {
@@ -181,10 +232,21 @@ final class MotorcycleOutput {
                 }
                 guard !skipping || keyframe else { return (false, false) }
                 skipping = false
+                rejectedSourceCodec = false
                 queued += 1
                 return (true, false)
             }
-            if needsKeyframe { requestKeyframe() }
+            if needsKeyframe {
+                // Once a reference picture is dropped, the old image is no longer
+                // a valid substitute for the incoming sequence. The queue is bounded.
+                if kove450RR != nil {
+                    queue.async { [self] in
+                        guard active else { return }
+                        waitingForIDR = true; discardKovePicture()
+                    }
+                }
+                requestKeyframe()
+            }
             guard accepted else { return }
             queue.async { [self] in
                 defer { lock.withLock { queued -= 1 } }
@@ -198,11 +260,14 @@ final class MotorcycleOutput {
                 var picture: [Data] = []
                 for unit in try AnnexB.units(in: data) {
                     if VideoCodec.h264.parameterSet(unit) != nil {
-                        if parameters.absorb(unit) { waitingForIDR = true }
+                        if parameters.absorb(unit) { waitingForIDR = true; discardKovePicture() }
                     } else { picture.append(unit) }
                 }
                 if waitingForIDR {
-                    guard parameters.isComplete, keyframe, !picture.isEmpty else { return }
+                    guard parameters.isComplete, keyframe, !picture.isEmpty else {
+                        if kove450RR != nil { requestKeyframe() }
+                        return
+                    }
                     guard ProcessInfo.processInfo.systemUptime - lastCodecFailure >= 0.5 else {
                         requestKeyframe()
                         return
@@ -219,6 +284,7 @@ final class MotorcycleOutput {
                     waitingForIDR = false
                 }
                 guard let decoder, !picture.isEmpty else { return }
+                lock.withLock { decoded = nil; decodeError = nil }
                 try decoder.decode(AnnexB.lengthPrefixed(picture),
                     presentationTimeMicroseconds: Int64(ProcessInfo.processInfo.systemUptime * 1_000_000), isKeyframe: keyframe)
                 decoder.waitForFrames()
@@ -228,11 +294,17 @@ final class MotorcycleOutput {
                 }
                 if let error { throw error }
                 if let image { latest = image }
+                else if kove450RR != nil, picture.contains(where: { (1...5).contains($0[0] & 31) }) {
+                    // The decoder completed a picture AU without producing an image.
+                    // Parameter-only or metadata-only units may legitimately do that.
+                    throw ConfigurationError(CWL("解码器未输出当前画面"))
+                }
             } catch {
                 decoder?.invalidate()
                 decoder = nil
                 lock.withLock { decoded = nil; decodeError = nil }
                 waitingForIDR = true
+                discardKovePicture()
                 logCodecFailure("解码", error)
                 requestKeyframe()
             }
@@ -243,7 +315,9 @@ final class MotorcycleOutput {
                 if encoder == nil {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
                     encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
-                                              fps: profile.fps, bitrate: profile.width * profile.height * 3) { [weak self] result in
+                                              fps: profile.fps,
+                                              bitrate: kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3,
+                                              profileLevel: kove450RR != nil ? kVTProfileLevel_H264_Main_3_0 : kVTProfileLevel_H264_Baseline_AutoLevel) { [weak self] result in
                         guard let self else { return }
                         self.lock.withLock { self.encoded = result }
                     }
@@ -251,6 +325,7 @@ final class MotorcycleOutput {
                 }
                 guard let encoder else { return nil }
                 let stamp = CMTime(seconds: now, preferredTimescale: 1_000_000)
+                lock.withLock { encoded = nil }
                 try encoder.encode(try fittedImage(image), presentationTime: stamp,
                                    forceKeyframe: forceKeyframe || now - lastKeyframe >= 1)
                 encoder.complete()
@@ -300,18 +375,26 @@ final class MotorcycleOutput {
             lastCodecFailure = now
         }
 
-        private func report(_ message: String) {
-            guard active, message != status else { return }
-            status = message
+        private func report(_ message: String, revision: UInt64? = nil) {
+            let changed = lock.withLock {
+                guard !cancelled, revision == nil || revision == pictureRevision,
+                      message != status || revision != statusRevision else { return false }
+                status = message; statusRevision = revision
+                return true
+            }
+            guard changed else { return }
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.active else { return }
+                guard let self, self.lock.withLock({
+                    !self.cancelled && self.status == message && self.statusRevision == revision &&
+                        (revision == nil || revision == self.pictureRevision)
+                }) else { return }
                 self.onState(message)
             }
         }
 
         func close() {
             lock.withLock { acceptingFrames = false }
-            erya?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+            erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
             decoder?.invalidate()
             decoder = nil
             encoder?.invalidate()
