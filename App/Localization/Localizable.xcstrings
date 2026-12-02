@@ -1,6 +1,50 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "首驱4.3寸": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shouqu 4.3-inch"
+          }
+        }
+      }
+    },
+    "首驱5寸": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shouqu 5-inch"
+          }
+        }
+      }
+    },
+    "首驱6.2寸": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shouqu 6.2-inch"
+          }
+        }
+      }
+    },
+    "H.264 · 跟随仪表尺寸": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "H.264 · Match dashboard size"
+          }
+        }
+      }
+    },
     "仪表已连接，等待编码器输出…": {
       "extractionState": "manual",
       "localizations": {
