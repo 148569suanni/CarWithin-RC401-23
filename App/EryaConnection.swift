@@ -116,7 +116,8 @@ final class EryaConnection: @unchecked Sendable {
                 switch reply {
                 case .parameters(let p):
                     if p.encoding != (ityH264 ? 2000 : 420) {
-                        failure = TailingError.protocolFailure("Erya 仪表编码不符合当前车型档位（\(p.encoding)）")
+                        let requiredEncoding = ityH264 ? "H.264 2000" : "JPEG 420"
+                        failure = TailingError.protocolFailure("Erya 当前实验仅支持 \(requiredEncoding)，仪表返回 \(p.encoding)")
                     }
                     else if let old = parameters, old != p { failure = TailingError.protocolFailure("Erya 参数改变，请重新连接") }
                     else { parameters = p; if ityH264 { lastReply = ProcessInfo.processInfo.systemUptime } }
