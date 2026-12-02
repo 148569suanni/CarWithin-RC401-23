@@ -21632,6 +21632,23 @@
         }
       }
     },
+    "车辆名称与按钮" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vehicle Name & Button"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "车辆名称与按钮"
+          }
+        }
+      }
+    },
     "车辆名称" : {
       "extractionState" : "manual",
       "localizations" : {
