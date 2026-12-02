@@ -116,6 +116,12 @@ Fixed display sizes support common landscape and portrait aspect ratios.
 
 Open the dashboard connection screen, join the dashboard Wi-Fi on the iPhone, select KOVE 625X under Current output, and start CarPlay. The default address is `192.168.4.1:8200`. No QR scan is required. One bike was verified. Other firmware versions and long sessions still need testing. [Road-test record](docs/凯越仪表实验测试.md#2026-12-01-凯越-625x-实车验收)
 
+### KOVE 450RR Isle of Man II
+
+While parked, exit the official KOVE app, join the cluster's Wi-Fi on the iPhone, and open the projection screen on the cluster. Select **KOVE 450RR Isle of Man II** under Current output and start CarPlay. The default address is `192.168.13.1`, with video on TCP port `11111` and control on `11113`. The cluster displays 640×352 H.264. Use the iPhone for interaction and the iPhone or a Bluetooth device for audio.
+
+Projection and map navigation were verified on one original Isle of Man II TFT cluster. The video connection reset once during an extended test. Manually restarting CarPlay restored projection. Handlebar input and automatic Bluetooth provisioning are unavailable. [Test record and connection guide](docs/凯越450RR曼岛II-测试与交付.md) · [Protocol notes](docs/凯越450RR曼岛II-协议分析与实现.md)
+
 ### ZEEHO AE4 MAX2+ 6.2-inch display
 
 Connect the iPhone to the instrument Wi-Fi, select the matching preset and choose ZEEHO 6.2-inch under Current output. Open projection on the instrument, then start CarPlay. Instrument IP discovery is enabled by default; turn it off under Output settings to use the retained manual address. Video uses H.264 at 1024×480 and up to 25 fps. Audio plays through the iPhone or Bluetooth. Operate CarPlay on the phone.

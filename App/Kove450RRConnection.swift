@@ -113,8 +113,8 @@ final class Kove450RRConnection: @unchecked Sendable {
                 let event = try EryaProtocol.readControl(messageReader(socket))
                 let fun = event["fun"] as? String ?? ""
                 log("KOVE450RR control event=\(["funSwitch", "mirrorControl", "closeHeart", "active"].contains(fun) ? fun : "omitted")")
-                // Retain test1's conservative local stop policy. This incoming event
-                // is distinct from the official app's outgoing "mirror" message.
+                // Stop local output on this incoming event. The official app sends
+                // a separate outgoing message named "mirror".
                 if fun == "mirrorControl", String(describing: event["type"] ?? "") == "0" {
                     throw TailingError.protocolFailure("450RR 收到 mirrorControl/type=0，已停止本机输出")
                 }

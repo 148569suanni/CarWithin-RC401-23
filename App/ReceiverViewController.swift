@@ -2595,7 +2595,7 @@ extension ReceiverViewController {
         eryaControlPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-controlPort") ?? "11113"
         motorcycleAddressField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey) ?? outputMode.motorcycleProfile?.defaultAddress ?? ""
         switch outputMode.motorcycleProfile {
-        case .kove450RRManIsland2: updateMotorcycleStatus(CWL("test1 已通过原厂仪表实测，本次修订待复测。"))
+        case .kove450RRManIsland2: updateMotorcycleStatus(CWL("已通过原厂仪表实车投屏验证。"))
         case .kove625X: updateMotorcycleStatus(CWL("已收到凯越 625X 实车出画反馈。"))
         default: updateMotorcycleStatus(CWL("新增车型待实测。"))
         }

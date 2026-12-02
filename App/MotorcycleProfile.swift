@@ -28,7 +28,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ"]
         return CWL(names[self]!)
     }
-    var menuTitle: String { self == .shouqu || self == .kove625X ? title : title + CWL("（实验）") }
+    var menuTitle: String { self == .shouqu || self == .kove625X || self == .kove450RRManIsland2 ? title : title + CWL("（实验）") }
     var width: Int {
         switch self { case .sundiroNS125LA: return 800; case .shouqu: return 960; case .kove625X, .koveInstrument, .kove450RRManIsland2: return 640; case .moriniXCape1200: return 1024
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; default: return 1280 }
@@ -57,7 +57,7 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var instructions: String {
         if self == .kove450RRManIsland2 {
-            return CWL("原厂仪表已用 test1 成功投屏，本次修订待实车复测。请停车并退出凯越官方 App 投屏，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 192.168.13.1，视频端口 11111，控制端口 11113。请用 iPhone 操作，声音沿用 iPhone 或蓝牙。")
+            return CWL("请停车并退出凯越官方 App，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 为 192.168.13.1，视频端口为 11111，控制端口为 11113。请使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。如投屏异常中断，请重新启动 CarPlay。")
         }
         var text = self == .shouqu ? CWL("首驱 480×208 已收到实车投屏成功反馈。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。") : CWL("此车型尚未通过 CarWithin 实车验证。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。")
         if self == .kove625X {

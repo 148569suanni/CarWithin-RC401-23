@@ -59,7 +59,7 @@ enum Kove450RRProtocol {
 
     // Official 0x04 advertises the source short/long edges; 0x06 follows orientation.
     // We advertise the fitted CarPlay canvas, not the capture phone's 1170x2532 screen.
-    // The original test1 build displayed successfully on one vehicle on 2026-12-01.
+    // This canvas was verified on one original 450RR Isle of Man II cluster.
     // This does not establish the meaning of the source fields on other firmware.
     static func start() -> Data { EryaProtocol.start(width: width, height: height) }
     static func periodic() -> Data {
