@@ -24,9 +24,9 @@ The Android app requires Android 8.0 or newer and a compatible system CarLife co
 
 ## What’s new in 1.0.9
 
-- Ninebot 4.3-inch and 5-inch recover after switching back to dashboard Wi-Fi. If the dashboard replies and CarPlay provides no new video within three seconds, the app tries to reestablish the local session. Pairing now selects the vehicle automatically, with separate records for 4.3-inch, 5-inch, and 7-inch profiles.
+- **Ninebot auto-start and reconnect:** Once auto-start is enabled, return to the vehicle, connect your iPhone to the dashboard Wi-Fi, and open CarWithin to start CarPlay automatically. Pair the vehicle first if it requires Bluetooth wake-up. Automatic recovery after returning to the vehicle was tested on 4.3-inch and 5-inch dashboards. The 4.3-inch, 5-inch, and 7-inch profiles save paired vehicles separately and select them automatically after pairing.
 - The browser receiver retries unresponsive connections and requests fresh video on reconnect. Repeated background reconnects were tested.
-- Supported profiles expose the same optional auto-start setting in Output Settings and Diagnostics & Experiments.
+- **Dashboard auto-start:** Available on supported ZEEHO, CFMOTO, and Ninebot models, plus 4.3-inch Tailing and Shouqu dashboards. Turn it on in Connection Settings or Diagnostics & Experiments. It is off by default.
 - Added an experimental KOVE 800X Hard profile with 592×800 portrait H.264 output. The contribution was tested on a vehicle. The integrated iOS profile still needs vehicle verification.
 - Updated Shouqu recovery and experimental profiles. Vehicle testing is still pending.
 - Improved first-frame recovery and ANT data reconnection. First-frame compatibility passed on a newer iPhone. Older iPhones and ANT hardware still need testing.
