@@ -432,6 +432,11 @@ final class NativeReceiver {
                     self.scheduleZeehoHold(code: code, control: control)
                     return
                 }
+                if type == ZeehoKeyEventType.click, code == ZeehoButtonCode.dpadCenter {
+                    // 确认键：单击=选择、双击=返回、三击=结束 CarPlay 接收（300 ms 窗口串接）。
+                    self.queueZeehoSelectClick()
+                    return
+                }
                 if type == ZeehoKeyEventType.longPress {
                     // ▲/▼ 按住 = 连续滚动；其余长按只触发一次，直到抬起。
                     if let control = ZeehoButtonMapping.repeatable(for: code) {
@@ -468,10 +473,37 @@ final class NativeReceiver {
 
     /// 按住 ▲/▼ 的连续滚动：车机只在按住时每约 3 秒补一个 `LONG_PRESS` 帧，
     /// 跟它走会一顿一顿；这里自己按固定节奏发，抬手（`UP`）即停。
+    private var zeehoSelectClicks = 0
+    private var zeehoSelectWork: DispatchWorkItem?
     private var zeehoHoldWork: DispatchWorkItem?
     private var zeehoRepeatTimer: DispatchSourceTimer?
     private var zeehoRepeatCode: Int?
     private var zeehoLongPressConsumed: Int?
+
+    /// 确认键的多击串接：300 ms 内累计击数，停下后一次性执行，避免「双击先发出一次选择」。
+    private func queueZeehoSelectClick() {
+        zeehoSelectClicks += 1
+        zeehoSelectWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let clicks = self.zeehoSelectClicks
+            self.zeehoSelectClicks = 0
+            self.zeehoSelectWork = nil
+            switch clicks {
+            case 1:
+                self.log(CWL("极核按键 方向确认（单击）→ CarPlay「选择」"))
+                self.press(.select)
+            case 2:
+                self.log(CWL("极核按键 方向确认（双击）→ CarPlay「返回」"))
+                self.press(.back)
+            default:
+                self.log(String(format: CWL("极核按键 方向确认（%@ 击）→ 结束 CarPlay 接收"), "\(clicks)"))
+                self.stop()
+            }
+        }
+        zeehoSelectWork = work
+        queue.asyncAfter(deadline: .now() + .milliseconds(300), execute: work)
+    }
 
     private func scheduleZeehoHold(code: Int, control: CarPlayControl) {
         cancelZeehoHold()
