@@ -54,6 +54,7 @@ code += '    func checkBrands() {\n' + brands + '''
         precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.kove450RR) && !kove[0].1.contains(.koveInstrument))
         precondition(brands.filter { $0.1.contains(.sundiroNS125LA) }.first?.0 == CWL("本田"))
         precondition(brands.filter { $0.1.contains(.zxmoto25) }.first?.0 == CWL("张雪"))
+        precondition(brands.filter { $0.0 == CWL("首驱") }.map { $0.1 } == [[.shouqu, .shouqu5, .shouqu62]])
     }
     func verify() {
         let known: [HeadUnitOutput] = [.browser, .carLife, .airPlay, .tailing, .ninebot, .zeeho, .ninebotSeven,
@@ -62,7 +63,9 @@ code += '    func checkBrands() {\n' + brands + '''
             .kove450Rally, .kove800X, .shouqu, .zeehoAE4i, .koveInstrument, .zxmoto25, .zxmoto26, .ns150la,
             .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zeehoAE5i, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR,
             .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2]
-        for (id, expected) in known.enumerated() {
+        let slots = known.enumerated().map { ($0.offset, $0.element) } + [(47, .shouqu5), (48, .shouqu62)]
+        precondition(HeadUnitOutput(rawValue: 46) == nil)
+        for (id, expected) in slots {
             precondition(expected.rawValue == id)
             if expected == .koveInstrument {
                 defaults.set(id, forKey: "headUnitOutputV2")
@@ -78,6 +81,17 @@ code += '    func checkBrands() {\n' + brands + '''
             precondition(HeadUnitOutput.menuOrder.filter { $0 == expected }.count == 1)
         }
         checkBrands()
+        precondition(HeadUnitOutput.kove450RR.motorcycleProfile?.transport == .erya)
+        precondition(HeadUnitOutput.menuOrder.filter { $0.motorcycleProfile?.transport == .kove450RRH264 } == [.kove450RRManIsland2])
+        for mode in [HeadUnitOutput.kove450RR, .kove450RRManIsland2] {
+            precondition(mode.title.hasSuffix(CWL("（实验）")))
+        }
+        for (mode, width, height) in [(HeadUnitOutput.shouqu5, 800, 432), (.shouqu62, 1024, 512)] {
+            let profile = mode.motorcycleProfile
+            precondition(profile?.transport == .shouqu && profile?.shouquVideoSize?.width == width
+                         && profile?.shouquVideoSize?.height == height && profile?.fps == 20)
+        }
+        precondition(HeadUnitOutput.shouqu.motorcycleProfile?.shouquVideoSize == nil && MotorcycleProfile.shouqu.fps == 5)
         func select(_ mode: HeadUnitOutput) {
             headUnitOutput.selectedSegmentIndex = mode.menuIndex
             if motorcycleLoadedAddressKey != nil { saveMotorcycleAddress() }
@@ -117,7 +131,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: IDs 0...45, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart")
+    print("PASS settings: IDs 0...45 and 47/48, unused 46, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, Shouqu routes")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))
