@@ -118,6 +118,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var lightLevel = 0
     private var restartingAutomatically = false
     private var pendingRestartReason: String?
+    private enum BrowserBackgroundRecovery { case ready, awaitingVideo, timedOut }
+    private var ninebotSourceRecoveryPending = false
+    private var browserBackgroundRecovery: BrowserBackgroundRecovery = .ready
     private let appearanceControl = ChoiceMenu(items: ReceiverConfiguration.Appearance.allCases.map(\.title))
     /// CarPlay keys under the inline video.
     private let controlBar = UIStackView()
@@ -214,6 +217,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let cfmotoStatus = StatusLabel()
     private let cfmotoAddressField = UITextField()
     private let instrumentAutoStartSwitch = UISwitch()
+    private let connectionAutoStartSwitch = UISwitch()
     private var instrumentAutoStartTimer: Timer?
     private var instrumentAutoStartProbing = false
     private var instrumentAutoStartSuppressed: String?
@@ -253,7 +257,18 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var requestedVehicleProjection = false
     private var activeNinebotAddressField: UITextField { outputMode == .ninebot43 ? ninebot43AddressField : ninebotAddressField }
     private var offersNinebotVehicleAutoWake: Bool {
-        modeControl.selectedSegmentIndex != 2 && outputMode == .ninebot43
+        modeControl.selectedSegmentIndex != 2 && outputMode.ninebotMode != nil
+    }
+
+    private var ninebotVehicleProfileSuffix: String {
+        switch outputMode.ninebotMode {
+        case .fiveInch: return ".5inch"
+        case .sevenInch: return ".7inch"
+        default: return ""
+        }
+    }
+    private var ninebotVehicleProfileEnabledKey: String {
+        Self.ninebotVehicleAutoWakeKey + ninebotVehicleProfileSuffix
     }
 
     private var supportsNinebotVehicle: Bool {
@@ -323,10 +338,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case browser, carLife, airPlay, tailing, ninebot, zeeho, ninebotSeven, ninebot43, zeehoSEPlus, zeehoAE2, cfmoto5, cfmoto62, cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550, kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, zeehoAE4i, koveInstrument, zxmoto25, zxmoto26, ns150la, sundiroNS125LA, ns150gx25, zongshenRT150E, zeehoAE5i
         case kove650, qjSaisai450, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
         case kove450RRManIsland2 = 45
+        case kove800XHard = 46
         case shouqu5 = 47, shouqu62 = 48
         case shouqu5JPEG = 49
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zxmoto25, .zxmoto26, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2]
+        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zxmoto25, .zxmoto26, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -406,6 +422,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .cfmoto500SR: return .cfmoto500SR
             case .vogeSR150C: return .vogeSR150C
             case .kove800XEasyConn: return .kove800XEasyConn
+            case .kove800XHard: return .kove800XHard
             case .kove800XTravel24: return .kove800XTravel24
             case .kove450R: return .kove450R
             case .kove450RR: return .kove450RR
@@ -822,6 +839,27 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         ])
         receiver.onLog = { [weak self] in self?.log($0) }; bluetooth.onLog = { [weak self] in self?.log($0) }
         receiver.onControlConnected = { [weak self] in self?.sameDevice.didConnectControl() }
+        receiver.onFirstBrowserVideo = { [weak self] in
+            guard let self, self.running, self.outputMode == .browser, self.browserBackgroundRecovery != .ready else { return }
+            self.browserBackgroundRecovery = .ready
+            self.log(CWL("浏览器回连后已恢复 CarPlay 视频源"))
+        }
+        receiver.onFirstNinebotVideo = { [weak self] in
+            guard let self, self.running, self.ninebotSourceRecoveryPending else { return }
+            self.ninebotSourceRecoveryPending = false
+            self.log(CWL("九号回连后已恢复 CarPlay 视频源"))
+        }
+        receiver.onStaleNinebotSource = { [weak self] in
+            guard let self, self.running, self.outputMode == .ninebot43 || self.outputMode == .ninebot,
+                  !self.ninebotSourceRecoveryPending else { return }
+            let reason = CWL("九号仪表已回连，正在恢复 CarPlay 视频源")
+            if UIApplication.shared.applicationState == .active || self.keepAlive.isRunning {
+                self.ninebotSourceRecoveryPending = true
+                self.restartCarPlay(reason: reason, preservingBackgroundAudio: self.keepAlive.isRunning, recoveringNinebot: true)
+            } else {
+                self.requestRestart(reason: reason)
+            }
+        }
         receiver.onVideo = { [weak self] data, codec in
             guard let self, self.running else { return }
             if self.outputMode == .airPlay { self.airPlayLastVideoAt = ProcessInfo.processInfo.systemUptime }
@@ -898,6 +936,17 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             self.updateCarLifeStatus(message)
         }
         receiver.onBrowserDisplay = { [weak self] display, viewerID in self?.browserReportedDisplay(display, viewerID: viewerID) }
+        receiver.onStaleBrowserSource = { [weak self] in
+            guard let self, self.running, self.outputMode == .browser else { return }
+            let reason = CWL("浏览器已重连，CarPlay 视频源停止更新")
+            if UIApplication.shared.applicationState == .background,
+               self.keepAlive.isRunning, self.browserAddress != nil, self.browserBackgroundRecovery == .ready {
+                self.browserBackgroundRecovery = .awaitingVideo
+                self.restartCarPlay(reason: reason, preservingBackgroundAudio: true)
+            } else {
+                self.requestRestart(reason: reason)
+            }
+        }
         receiver.onBrowserStruggling = { [weak self] peer, reason in self?.browserStruggling(peer: peer, reason: reason) }
         receiver.onCarUIRequested = { [weak self] in
             guard let self else { return }
@@ -1833,7 +1882,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 ssid: ssidField.text ?? "", password: password, wifiChannel: channel, audioEnabled: soundOutput != .phone || audioRequiredForInstrument,
                 videoOutputPort: outputPort, secureVideoOutputPort: httpsPort,
                 deviceID: ReceiverConfiguration.persistentDeviceID())
-            if !restartingAutomatically { autoRestarts = 0; lightLevel = 0; reportedScreen = nil; primaryViewer = nil }
+            if !restartingAutomatically {
+                autoRestarts = 0; lightLevel = 0; reportedScreen = nil; primaryViewer = nil
+                browserBackgroundRecovery = .ready
+                ninebotSourceRecoveryPending = false
+            }
             configureDisplay(&config)
             do { try config.validate(requiresWiFiCredentials: requiresWiFiCredentials) } catch {
                 stopVehicleProjection()
@@ -1865,7 +1918,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 self.sameDevice.start(configuration: live, identity: identity)
             }
             prepareExternalOutput(configuration: config)
-            receiver.start(configuration: config, identity: identity, preferredViewer: primaryViewer)
+            let requestNinebotNavigation: (() -> Void)? = outputMode == .ninebot43 && supportsNinebotVehicle && ninebotVehicle?.garage.selected != nil
+                ? { [weak self] in
+                    guard let self, self.running, self.localStartupID == startupID,
+                          self.outputMode == .ninebot43, self.supportsNinebotVehicle else { return }
+                    self.ninebotVehicle?.retryNavigationForWiFiRecovery()
+                } : nil
+            receiver.start(configuration: config, identity: identity, preferredViewer: primaryViewer,
+                           requestNinebotNavigation: requestNinebotNavigation)
             beginVehicleProjection()
             watchStartupAddress(address)
             return
@@ -1906,6 +1966,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     private func refreshNinebotVehicleAutoWake() {
+        let suffix = ninebotVehicleProfileSuffix
+        if let current = ninebotVehicle, current.profileSuffix != suffix {
+            stopVehicleProjection()
+            if current.isPairing { current.cancelPairing() }
+            ninebotVehicleObservation = nil
+            ninebotVehicle = nil
+        }
+        ninebotVehicleAutoWakeSwitch.isOn = UserDefaults.standard.object(forKey: ninebotVehicleProfileEnabledKey) as? Bool ?? true
+        ninebotVehicleButton.configuration?.subtitle = ninebotVehicle?.garage.selected?.name
         ninebotVehicleButton.isHidden = !supportsNinebotVehicle
         ninebotCardInstructions?.text = supportsNinebotVehicle ? Self.ninebotVehicleInstructions : ninebotInstructions
         if supportsNinebotVehicle {
@@ -1922,9 +1991,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     private func setUpNinebotVehicle() {
-        let ninebotVehicle = NinebotVehicleConnection()
+        let ninebotVehicle = NinebotVehicleConnection(profileSuffix: ninebotVehicleProfileSuffix)
         self.ninebotVehicle = ninebotVehicle
         ninebotVehicle.onLog = { [weak self] in self?.log($0) }
+        ninebotVehicle.onNavigationConfirmed = { [weak self, weak ninebotVehicle] in
+            guard let self, let ninebotVehicle, self.ninebotVehicle === ninebotVehicle,
+                  self.running, self.outputMode == .ninebot43 else { return }
+            self.receiver.ninebotNavigationConfirmed()
+        }
         ninebotVehicleObservation = ninebotVehicle.$status
             .combineLatest(ninebotVehicle.$garage, ninebotVehicle.$phase, ninebotVehicle.$readyForButtonPress)
             .sink { [weak self] status, garage, _, readyForButton in
@@ -1941,7 +2015,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     @objc private func ninebotVehicleAutoWakeChanged() {
-        UserDefaults.standard.set(ninebotVehicleAutoWakeSwitch.isOn, forKey: Self.ninebotVehicleAutoWakeKey)
+        UserDefaults.standard.set(ninebotVehicleAutoWakeSwitch.isOn, forKey: ninebotVehicleProfileEnabledKey)
         refreshNinebotVehicleAutoWake()
         reloadVisibleSettings()
     }
@@ -2029,7 +2103,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
 
-    private func stop(keepVehicleNavigation: Bool = false) {
+    private func stop(keepVehicleNavigation: Bool = false, preservingBackgroundAudio: Bool = false) {
         if !keepVehicleNavigation { stopVehicleProjection() }
         instrumentAutoStartGeneration = UUID()
         instrumentAutoStartSuppressed = instrumentAutoStartEndpoint()?.key
@@ -2062,7 +2136,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         reportedScreen = nil; primaryViewer = nil; pendingRestartReason = nil
         pictureInPicture.stop { [weak self] in
             guard let self, !self.running else { return }
-            self.keepAlive.stop()
+            if !preservingBackgroundAudio { self.keepAlive.stop() }
             self.hideFullscreen()
             self.videoSurface.reset()
             self.inlineVideoContainer.isHidden = true
@@ -2102,10 +2176,22 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var isZeehoAutoStartOutput: Bool {
         outputMode.zeehoProfile != nil && outputMode != .qjSaisai450
     }
-    private func instrumentAutoStartEndpoint() -> (local: String, targets: [String], key: String, phoneType: PxcAutoStartProbe.PhoneType)? {
-        guard outputMode.cfmoto || isZeehoAutoStartOutput,
+    private var supportsInstrumentAutoStart: Bool {
+        outputMode.cfmoto || isZeehoAutoStartOutput || outputMode == .tailing ||
+            outputMode.ninebotMode != nil || outputMode == .shouqu
+    }
+    private func instrumentAutoStartEndpoint() -> (local: String, targets: [String], key: String, phoneType: PxcAutoStartProbe.PhoneType, ninebot: NinebotOutput.Mode?, shouqu: Bool)? {
+        let ninebot = outputMode.ninebotMode
+        let shouqu = outputMode == .shouqu
+        guard supportsInstrumentAutoStart,
               let local = ReceiverConfiguration.wifiIPv4Address() else { return nil }
-        let field = outputMode.cfmoto ? cfmotoAddressField : activeZeehoAddressField
+        let field: UITextField
+        switch outputMode {
+        case .tailing: field = tailingAddressField
+        case .ninebot, .ninebotSeven, .ninebot43: field = activeNinebotAddressField
+        case .shouqu: field = motorcycleAddressField
+        default: field = outputMode.cfmoto ? cfmotoAddressField : activeZeehoAddressField
+        }
         let typed = field.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let targets: [String]
         if isZeehoAutoStartOutput && usesAutomaticZeehoAddress {
@@ -2117,10 +2203,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         guard !targets.isEmpty else { return nil }
         return (local, targets, "\(outputMode.rawValue):\(local):\(targets.joined(separator: ","))",
-                isZeehoAutoStartOutput ? .iOS : .android)
+                outputMode.cfmoto ? .android : .iOS, ninebot, shouqu)
     }
-    @objc private func instrumentAutoStartChanged() {
-        UserDefaults.standard.set(instrumentAutoStartSwitch.isOn, forKey: "experimentalInstrumentAutoStart")
+    @objc private func instrumentAutoStartChanged(_ sender: UISwitch) {
+        let enabled = sender.isOn
+        instrumentAutoStartSwitch.setOn(enabled, animated: false)
+        connectionAutoStartSwitch.setOn(enabled, animated: false)
+        UserDefaults.standard.set(enabled, forKey: "experimentalInstrumentAutoStart")
         instrumentAutoStartGeneration = UUID()
         instrumentAutoStartSuppressed = nil
         ensureInstrumentAutoStartTimer()
@@ -2136,7 +2225,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
     private func probeInstrumentAutoStart() {
-        if isZeehoAutoStartOutput, ReceiverConfiguration.wifiIPv4Address() == nil {
+        if !outputMode.cfmoto, ReceiverConfiguration.wifiIPv4Address() == nil {
             instrumentAutoStartSuppressed = nil
         }
         guard instrumentAutoStartSwitch.isOn, !instrumentAutoStartProbing, !running, !waitingForNetwork,
@@ -2152,7 +2241,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         let generation = instrumentAutoStartGeneration
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let verified = endpoint.targets.contains {
-                PxcAutoStartProbe.verify(localIP: endpoint.local, targetIP: $0, phoneType: endpoint.phoneType)
+                if let mode = endpoint.ninebot {
+                    return NinebotOutput.verifyInstrument(localIP: endpoint.local, targetIP: $0, mode: mode)
+                }
+                let hello = endpoint.shouqu ? (try? ShouquProtocol.hello) : nil
+                return PxcAutoStartProbe.verify(localIP: endpoint.local, targetIP: $0,
+                                                phoneType: endpoint.phoneType, hello: hello)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -2346,7 +2440,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         restartCarPlay(reason: reason, forPerformance: true)
     }
-    private func restartCarPlay(reason: String, forPerformance: Bool = false) {
+    private func restartCarPlay(reason: String, forPerformance: Bool = false, preservingBackgroundAudio: Bool = false, recoveringNinebot: Bool = false) {
         guard running, modeControl.selectedSegmentIndex == 1 else { return }
         if forPerformance {
             guard autoRestarts < 2 else { return }
@@ -2354,15 +2448,39 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         log(CWL("自动重启 CarPlay：{1}", [String(describing: reason)]))
         let keepScreen = reportedScreen, keepViewer = primaryViewer, level = lightLevel, count = autoRestarts
-        stop()
+        let recoveryOutput = outputMode
+        stop(keepVehicleNavigation: recoveringNinebot, preservingBackgroundAudio: preservingBackgroundAudio)
+        let restartID = UUID()
+        localStartupID = restartID
+        if preservingBackgroundAudio && !recoveringNinebot { log(CWL("浏览器已连回，保留后台保持并尝试恢复 CarPlay")) }
         statusLabel.text = CWL("正在按新的画面设置重启 CarPlay…")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            guard let self, !self.running else { return }
+            guard let self, !self.running, !self.waitingForNetwork, self.localStartupID == restartID else { return }
+            if (preservingBackgroundAudio || recoveringNinebot), self.outputMode != recoveryOutput {
+                if recoveringNinebot { self.stopVehicleProjection() }
+                self.keepAlive.stop()
+                return
+            }
             self.reportedScreen = keepScreen; self.primaryViewer = keepViewer
             self.lightLevel = level; self.autoRestarts = count
             self.restartingAutomatically = true
             self.toggleReceiver()
             self.restartingAutomatically = false
+            guard preservingBackgroundAudio || recoveringNinebot else { return }
+            guard self.running, let attemptID = self.localStartupID, attemptID != restartID else {
+                if !self.waitingForNetwork { self.keepAlive.stop() }
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+                guard let self, self.running, self.localStartupID == attemptID,
+                      recoveringNinebot ? self.ninebotSourceRecoveryPending : self.browserBackgroundRecovery == .awaitingVideo else { return }
+                if recoveringNinebot {
+                    self.requestRestart(reason: CWL("九号回连后仍未收到 CarPlay 新画面"))
+                    return
+                }
+                self.browserBackgroundRecovery = .timedOut
+                self.requestRestart(reason: CWL("浏览器后台恢复未收到画面"))
+            }
         }
     }
 
@@ -2446,13 +2564,16 @@ extension ReceiverViewController {
             (CWL("贝纳利"), [.benelliTRK]), (CWL("无极"), [.vogeDS800X, .vogeSR150C]),
             (CWL("升仕"), [.zontes368E, .zontes368G, .zontes703RR]),
             (CWL("钱江"), [.qjSRT550, .qjSaisai450, .qjSaisai600RS]),
-            (CWL("凯越"), [.kove625X, .kove650, .kove450Rally, .kove450R, .kove450RR, .kove450RRManIsland2, .kove450RRHighPerf, .kove800X, .kove800XEasyConn, .kove800XTravel24]),
+            (CWL("凯越"), [.kove625X, .kove650, .kove450Rally, .kove450R, .kove450RR, .kove450RRManIsland2, .kove450RRHighPerf, .kove800X, .kove800XEasyConn, .kove800XTravel24, .kove800XHard]),
             (CWL("摩托莫里尼"), [.moriniXCape1200])
         ]
         headUnitOutput.groups = brands.map { ChoiceMenu.Group(title: $0.0, indices: $0.1.map(\.menuIndex)) }
 
-        instrumentAutoStartSwitch.isOn = UserDefaults.standard.bool(forKey: "experimentalInstrumentAutoStart")
-        instrumentAutoStartSwitch.addTarget(self, action: #selector(instrumentAutoStartChanged), for: .valueChanged)
+        let automaticStartEnabled = UserDefaults.standard.bool(forKey: "experimentalInstrumentAutoStart")
+        for control in [instrumentAutoStartSwitch, connectionAutoStartSwitch] {
+            control.isOn = automaticStartEnabled
+            control.addTarget(self, action: #selector(instrumentAutoStartChanged(_:)), for: .valueChanged)
+        }
         let defaults = UserDefaults.standard
         if !defaults.bool(forKey: "didApplyLeftHandDefaultV2") {
             defaults.set(false, forKey: "rightHandDrive"); defaults.set(true, forKey: "didApplyLeftHandDefaultV2")
@@ -3524,116 +3645,124 @@ extension ReceiverViewController {
 
     fileprivate func headUnitPage() -> SettingsPageController {
         page(CWL("输出设置")) { [unowned self] in
-            switch outputMode {
-            case .browser: return browserOutputSections()
-            case .carLife: return carLifeOutputSections()
-            case .airPlay: return airPlayOutputSections()
-            case .tailing: return tailingOutputSections()
-            case .zxmoto25, .zxmoto26:
-                return [SettingsSection(outputMode.title,
-                    footer: CWL("25款500RR 预设 192.168.13.1，26款500RR 预设 192.168.21.1，可手动修改。"), [
-                    .field(CWL("仪表 IP 地址"), zxmotoAddressField, placeholder: "192.168.21.1"),
-                    .field(CWL("镜像端口"), zxmotoPortField, placeholder: "11111"),
-                    .note(zxmotoStatus)
-                ])]
-            case .zeeho, .zeehoAE4i, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .qjSaisai450:
-                let name: String
-                switch outputMode {
-                case .zeehoAE2: name = "极核 AE2 Pro 5 寸"
-                case .zeehoSEPlus: name = "极核 AE4 SE+ 升级版 5/5.5 寸"
-                case .qjSaisai450: name = outputMode.title
-                case .zeehoAE4i: name = CWL("极核 AE4i Pro+ 6.2 寸（2048×968）")
-                case .zeehoAE5i: name = "极核 AE5i Pro 6.2 寸（1024×600）"
-                default: name = "极核 AE4 MAX2+ 6.2 寸"
-                }
-                var rows: [SettingsRow] = []
-                if outputMode == .zeehoAE5i {
-                    rows.append(.info(CWL("画面规格"), "1024×600 · H.264"))
-                } else if outputMode == .qjSaisai450 {
-                    rows.append(.info(CWL("仪表画面"), "800×400 · H.264"))
-                } else {
-                    rows.append(.control("自动查找仪表 IP", icon: ("network", .systemBlue), outputMode == .zeehoSEPlus ? zeehoSEPlusAutomaticSwitch : zeeho62AutomaticSwitch))
-                }
-                if outputMode == .zeehoAE4i {
-                    rows.append(.info(CWL("画面规格"), CWL("跟随仪表上报尺寸 · 最高 2048×968 · H.264")))
-                    rows.append(.control(CWL("仪表目标帧率"), icon: ("gauge.with.dots.needle.67percent", .systemGreen), zeehoAE4iFrameRateControl))
-                    rows.append(.control(CWL("编码码率"), icon: ("speedometer", .systemOrange), zeehoAE4iBitrateControl))
-                    rows.append(.control(CWL("编码档位"), icon: ("film", .systemIndigo), zeehoAE4iEncodeProfileControl))
-                    rows.append(.info(CWL("当前参数"), "\(selectedZeehoAE4iFrameRate.rawValue) FPS · \(selectedZeehoAE4iBitrate.title) · \(selectedZeehoAE4iEncodeProfile.title)"))
-                }
-                if outputMode == .zeehoSEPlus {
-                    rows.append(.control(CWL("仪表目标帧率"), icon: ("gauge.with.dots.needle.67percent", .systemGreen), zeehoSEPlusFrameRateControl))
-                    rows.append(.control("CarPlay 画面", icon: ("aspectratio", .systemGreen), zeehoSEPlusCanvasControl))
-                    rows.append(.control("视频发送方式", icon: ("film", .systemIndigo), zeehoSEPlusVideoModeControl))
-                    rows.append(.info("当前发送方式", selectedZeehoVideoMode.title))
-                    rows.append(.info(CWL("使用说明"), "全宽适合本机 1600×770 仪表。直传兼容性待实测，黑屏时改回兼容转码。25 FPS 或启用 BMS 卡片时自动使用转码。锁屏时暂停手机预览，后台保持需开启。"))
-                }
-                if usesAutomaticZeehoAddress {
-                    rows.append(.info("仪表 IP", "连接时自动匹配，结果见日志"))
-                } else {
-                    rows.append(.field(CWL("仪表 IP 地址"), activeZeehoAddressField, placeholder: "192.168.0.1"))
-                }
-                rows.append(.note(zeehoStatus))
-                if outputMode == .qjSaisai450 {
-                    return [SettingsSection(name, footer: CWL("先打开仪表互联页面，让 iPhone 加入仪表 Wi-Fi，再启动 CarPlay。"), rows)]
-                }
-                return [SettingsSection(name, footer: CWL("先在 CarWithin 点“启动本机 CarPlay”。若仪表没出画，保持 CarWithin 运行，再去极核 APP 打开仪表投屏导航。仪表出画后立刻切回或划掉极核 APP。声音由 iPhone 或蓝牙输出。"), rows)]
-            case .cfmoto5, .cfmoto62:
-                return [SettingsSection(headUnitOutput.selectedTitle, footer: "iPhone 加入春风仪表 Wi-Fi 并开启仪表投屏，TCP 10920/10921/10922，探测 10930。留空 IP 时尝试同网段 .1，失败请填写实际仪表 IP。", [
-                    .field(CWL("仪表 IP 地址"), cfmotoAddressField, placeholder: "留空尝试 .1"),
-                    .note(cfmotoStatus)
-                ] + instrumentQRRows())]
-            case .ninebot, .ninebotSeven, .ninebot43:
-                let fiveInch = outputMode == .ninebot
-                let startup = ninebotInstructions
-                let keepOfficialApp = fiveInch
-                    ? CWL("没有画面时，保持 CarWithin 运行，再到九号出行开启投屏导航。仪表出画后，可尝试从多任务界面划掉九号出行；若仪表随之退出投屏，则该型号需要保留官方会话。")
-                    : CWL("九号出行必须保留在后台，不能从多任务界面划掉。切换 App 前请打开「锁屏与后台继续运行」。")
-                var instructions: [SettingsRow] = []
-                if offersNinebotVehicleAutoWake {
-                    instructions.append(.control(CWL("九号蓝牙自动唤醒"), icon: ("antenna.radiowaves.left.and.right", .systemBlue), ninebotVehicleAutoWakeSwitch))
-                    if supportsNinebotVehicle {
-                        instructions.append(.guide(CWL("车辆配对"), icon: ("scooter", .systemBlue),
-                            Self.ninebotVehicleInstructions + "\n" + CWL("切回九号出行可能覆盖活动密钥，届时可按提示重新配对。")))
-                    }
-                }
-                if !supportsNinebotVehicle || ninebotVehicle?.garage.selected == nil {
-                    instructions.append(.guide(CWL("启动顺序"), icon: ("play.circle", .systemBlue), startup))
-                    instructions.append(.guide(fiveInch ? CWL("没有画面时") : CWL("九号出行需保留后台"),
-                                               icon: ("info.circle", .systemBlue), keepOfficialApp))
-                }
-                if fiveInch {
-                    instructions.append(.guide(CWL("端口被占用"), icon: ("exclamationmark.triangle", .systemOrange),
-                        CWL("若提示 UDP 5012 被占用，先停止 CarWithin，退出九号出行投屏导航及其他投屏 App，再按上面的顺序重试。")))
-                }
-                if outputMode == .ninebot43, let report = NinebotOutput.lastProjectionReport {
-                    instructions.append(.guide(CWL("最近一次 4.3 寸投屏记录"), icon: ("doc.text", .systemGray), report))
-                }
-                return [
-                    SettingsSection(headUnitOutput.selectedTitle, [
-                        .field(CWL("仪表 IP 地址"), activeNinebotAddressField, placeholder: outputMode == .ninebot43 ? "192.168.169.1" : "192.168.1.1"),
-                        .note(ninebotStatus)
-                    ]),
-                    SettingsSection(CWL("使用说明"), instructions)
-                ]
-            default:
-                guard let profile = outputMode.motorcycleProfile else { return [] }
-                var rows: [SettingsRow] = [.info(CWL("仪表画面"), profile.detail),
-                    .field(CWL("仪表 IP 地址"), motorcycleAddressField, placeholder: profile.defaultAddress.isEmpty ? CWL("留空自动查找") : profile.defaultAddress), .note(motorcycleStatus)]
-                if profile.usesEryaPorts {
-                    rows.append(.field(CWL("画面 TCP 端口"), eryaVideoPortField, placeholder: "11111"))
-                    rows.append(.field(CWL("控制 TCP 端口"), eryaControlPortField, placeholder: "11113"))
-                }
-                rows += instrumentQRRows()
-                if profile.transport == .thinkerRide {
-                    let name = UserDefaults.standard.string(forKey: motorcycleBluetoothKey + "-name") ?? CWL("尚未选择")
-                    rows.append(.info(CWL("仪表蓝牙"), name))
-                    rows.append(.action(CWL("扫描并选择仪表蓝牙"), icon: ("antenna.radiowaves.left.and.right", .systemBlue)) { [unowned self] in
-                        self.scanMotorcycleBluetooth()
-                    })
-                }
-                return [SettingsSection(profile.title, footer: profile.instructions, rows)]
+            var sections = headUnitConnectionSections()
+            if supportsInstrumentAutoStart {
+                sections.append(instrumentAutoStartSection(control: connectionAutoStartSwitch))
             }
+            return sections
+        }
+    }
+
+    private func headUnitConnectionSections() -> [SettingsSection] {
+        switch outputMode {
+        case .browser: return browserOutputSections()
+        case .carLife: return carLifeOutputSections()
+        case .airPlay: return airPlayOutputSections()
+        case .tailing: return tailingOutputSections()
+        case .zxmoto25, .zxmoto26:
+            return [SettingsSection(outputMode.title,
+                footer: CWL("25款500RR 预设 192.168.13.1，26款500RR 预设 192.168.21.1，可手动修改。"), [
+                .field(CWL("仪表 IP 地址"), zxmotoAddressField, placeholder: "192.168.21.1"),
+                .field(CWL("镜像端口"), zxmotoPortField, placeholder: "11111"),
+                .note(zxmotoStatus)
+            ])]
+        case .zeeho, .zeehoAE4i, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .qjSaisai450:
+            let name: String
+            switch outputMode {
+            case .zeehoAE2: name = "极核 AE2 Pro 5 寸"
+            case .zeehoSEPlus: name = "极核 AE4 SE+ 升级版 5/5.5 寸"
+            case .qjSaisai450: name = outputMode.title
+            case .zeehoAE4i: name = CWL("极核 AE4i Pro+ 6.2 寸（2048×968）")
+            case .zeehoAE5i: name = "极核 AE5i Pro 6.2 寸（1024×600）"
+            default: name = "极核 AE4 MAX2+ 6.2 寸"
+            }
+            var rows: [SettingsRow] = []
+            if outputMode == .zeehoAE5i {
+                rows.append(.info(CWL("画面规格"), "1024×600 · H.264"))
+            } else if outputMode == .qjSaisai450 {
+                rows.append(.info(CWL("仪表画面"), "800×400 · H.264"))
+            } else {
+                rows.append(.control("自动查找仪表 IP", icon: ("network", .systemBlue), outputMode == .zeehoSEPlus ? zeehoSEPlusAutomaticSwitch : zeeho62AutomaticSwitch))
+            }
+            if outputMode == .zeehoAE4i {
+                rows.append(.info(CWL("画面规格"), CWL("跟随仪表上报尺寸 · 最高 2048×968 · H.264")))
+                rows.append(.control(CWL("仪表目标帧率"), icon: ("gauge.with.dots.needle.67percent", .systemGreen), zeehoAE4iFrameRateControl))
+                rows.append(.control(CWL("编码码率"), icon: ("speedometer", .systemOrange), zeehoAE4iBitrateControl))
+                rows.append(.control(CWL("编码档位"), icon: ("film", .systemIndigo), zeehoAE4iEncodeProfileControl))
+                rows.append(.info(CWL("当前参数"), "\(selectedZeehoAE4iFrameRate.rawValue) FPS · \(selectedZeehoAE4iBitrate.title) · \(selectedZeehoAE4iEncodeProfile.title)"))
+            }
+            if outputMode == .zeehoSEPlus {
+                rows.append(.control(CWL("仪表目标帧率"), icon: ("gauge.with.dots.needle.67percent", .systemGreen), zeehoSEPlusFrameRateControl))
+                rows.append(.control("CarPlay 画面", icon: ("aspectratio", .systemGreen), zeehoSEPlusCanvasControl))
+                rows.append(.control("视频发送方式", icon: ("film", .systemIndigo), zeehoSEPlusVideoModeControl))
+                rows.append(.info("当前发送方式", selectedZeehoVideoMode.title))
+                rows.append(.info(CWL("使用说明"), "全宽适合本机 1600×770 仪表。直传兼容性待实测，黑屏时改回兼容转码。25 FPS 或启用 BMS 卡片时自动使用转码。锁屏时暂停手机预览，后台保持需开启。"))
+            }
+            if usesAutomaticZeehoAddress {
+                rows.append(.info("仪表 IP", "连接时自动匹配，结果见日志"))
+            } else {
+                rows.append(.field(CWL("仪表 IP 地址"), activeZeehoAddressField, placeholder: "192.168.0.1"))
+            }
+            rows.append(.note(zeehoStatus))
+            if outputMode == .qjSaisai450 {
+                return [SettingsSection(name, footer: CWL("先打开仪表互联页面，让 iPhone 加入仪表 Wi-Fi，再启动 CarPlay。"), rows)]
+            }
+            return [SettingsSection(name, footer: CWL("先在 CarWithin 点“启动本机 CarPlay”。若仪表没出画，保持 CarWithin 运行，再去极核 APP 打开仪表投屏导航。仪表出画后立刻切回或划掉极核 APP。声音由 iPhone 或蓝牙输出。"), rows)]
+        case .cfmoto5, .cfmoto62:
+            return [SettingsSection(headUnitOutput.selectedTitle, footer: "iPhone 加入春风仪表 Wi-Fi 并开启仪表投屏，TCP 10920/10921/10922，探测 10930。留空 IP 时尝试同网段 .1，失败请填写实际仪表 IP。", [
+                .field(CWL("仪表 IP 地址"), cfmotoAddressField, placeholder: "留空尝试 .1"),
+                .note(cfmotoStatus)
+            ] + instrumentQRRows())]
+        case .ninebot, .ninebotSeven, .ninebot43:
+            let fiveInch = outputMode == .ninebot
+            let startup = ninebotInstructions
+            let keepOfficialApp = fiveInch
+                ? CWL("没有画面时，保持 CarWithin 运行，再到九号出行开启投屏导航。仪表出画后，可尝试从多任务界面划掉九号出行；若仪表随之退出投屏，则该型号需要保留官方会话。")
+                : CWL("九号出行必须保留在后台，不能从多任务界面划掉。切换 App 前请打开「锁屏与后台继续运行」。")
+            var instructions: [SettingsRow] = []
+            if offersNinebotVehicleAutoWake {
+                instructions.append(.control(CWL("九号蓝牙自动唤醒"), icon: ("antenna.radiowaves.left.and.right", .systemBlue), ninebotVehicleAutoWakeSwitch))
+                if supportsNinebotVehicle {
+                    instructions.append(.guide(CWL("车辆配对"), icon: ("scooter", .systemBlue),
+                        Self.ninebotVehicleInstructions + "\n" + CWL("切回九号出行可能覆盖活动密钥，届时可按提示重新配对。")))
+                }
+            }
+            if !supportsNinebotVehicle || ninebotVehicle?.garage.selected == nil {
+                instructions.append(.guide(CWL("启动顺序"), icon: ("play.circle", .systemBlue), startup))
+                instructions.append(.guide(fiveInch ? CWL("没有画面时") : CWL("九号出行需保留后台"),
+                                           icon: ("info.circle", .systemBlue), keepOfficialApp))
+            }
+            if fiveInch {
+                instructions.append(.guide(CWL("端口被占用"), icon: ("exclamationmark.triangle", .systemOrange),
+                    CWL("若提示 UDP 5012 被占用，先停止 CarWithin，退出九号出行投屏导航及其他投屏 App，再按上面的顺序重试。")))
+            }
+            if outputMode == .ninebot43, let report = NinebotOutput.lastProjectionReport {
+                instructions.append(.guide(CWL("最近一次 4.3 寸投屏记录"), icon: ("doc.text", .systemGray), report))
+            }
+            return [
+                SettingsSection(headUnitOutput.selectedTitle, [
+                    .field(CWL("仪表 IP 地址"), activeNinebotAddressField, placeholder: outputMode == .ninebot43 ? "192.168.169.1" : "192.168.1.1"),
+                    .note(ninebotStatus)
+                ]),
+                SettingsSection(CWL("使用说明"), instructions)
+            ]
+        default:
+            guard let profile = outputMode.motorcycleProfile else { return [] }
+            var rows: [SettingsRow] = [.info(CWL("仪表画面"), profile.detail),
+                .field(CWL("仪表 IP 地址"), motorcycleAddressField, placeholder: profile.defaultAddress.isEmpty ? CWL("留空自动查找") : profile.defaultAddress), .note(motorcycleStatus)]
+            if profile.usesEryaPorts {
+                rows.append(.field(CWL("画面 TCP 端口"), eryaVideoPortField, placeholder: "11111"))
+                rows.append(.field(CWL("控制 TCP 端口"), eryaControlPortField, placeholder: "11113"))
+            }
+            rows += instrumentQRRows()
+            if profile.transport == .thinkerRide {
+                let name = UserDefaults.standard.string(forKey: motorcycleBluetoothKey + "-name") ?? CWL("尚未选择")
+                rows.append(.info(CWL("仪表蓝牙"), name))
+                rows.append(.action(CWL("扫描并选择仪表蓝牙"), icon: ("antenna.radiowaves.left.and.right", .systemBlue)) { [unowned self] in
+                    self.scanMotorcycleBluetooth()
+                })
+            }
+            return [SettingsSection(profile.title, footer: profile.instructions, rows)]
         }
     }
 
@@ -3954,11 +4083,14 @@ extension ReceiverViewController {
         return controller
     }
 
-    private func experimentSections() -> [SettingsSection] {
-        let automatic = SettingsSection(CWL("仪表自动启动（实验）"), footer: CWL("默认关闭。支持春风 5/6.2 寸和极核档位。加入仪表 Wi-Fi 并填好 CarPlay 网络设置后，保持 App 在前台并退出设置，收到仪表应答后自动启动。手动停止后，可重新打开开关以在同一网络重试。"), [
-            .control(CWL("检测到春风或极核仪表自动启动"), icon: ("bolt.car.fill", .systemOrange), instrumentAutoStartSwitch)
+    private func instrumentAutoStartSection(control: UISwitch) -> SettingsSection {
+        SettingsSection(CWL("仪表自动启动（实验）"), footer: CWL("默认关闭。支持春风 5/6.2 寸、极核、九号、台铃 4.3 寸及首驱 4.3 寸。加入仪表 Wi-Fi 并填好 CarPlay 网络设置后，保持 App 在前台并退出设置，收到仪表应答后自动启动。手动停止后，可重新打开开关以在同一网络重试。"), [
+            .control(CWL("检测到仪表后自动启动"), icon: ("bolt.car.fill", .systemOrange), control)
         ])
-        var sections = [automatic, SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
+    }
+
+    private func experimentSections() -> [SettingsSection] {
+        var sections = [instrumentAutoStartSection(control: instrumentAutoStartSwitch), SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
             .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.statusLabel.text }) { [unowned self] in
                 self.testSameDeviceTransport()
             }
