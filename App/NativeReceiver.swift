@@ -462,7 +462,14 @@ final class NativeReceiver {
                                 ZeehoButtonCode.name(code), control.title))
                 self.press(control)
             case let .touch(x, y, slot, down):
-                guard let size = self.displaySize else { return }
+                guard let size = self.displaySize else {
+                    self.log("极核触控 x=\(x) y=\(y) slot=\(slot) down=\(down ? 1 : 0)（尚无画面尺寸，已忽略）")
+                    return
+                }
+                if self.zeehoTouchLogCount < 12 {
+                    self.zeehoTouchLogCount += 1
+                    self.log("极核触控 x=\(x) y=\(y) slot=\(slot) down=\(down ? 1 : 0) 画面 \(size.width)×\(size.height)")
+                }
                 let point = TouchPoint(id: 1000 + slot,
                     x: Double(x) / Double(max(size.width, 1)),
                     y: Double(y) / Double(max(size.height, 1)))
@@ -473,6 +480,7 @@ final class NativeReceiver {
 
     /// 按住 ▲/▼ 的连续滚动：车机只在按住时每约 3 秒补一个 `LONG_PRESS` 帧，
     /// 跟它走会一顿一顿；这里自己按固定节奏发，抬手（`UP`）即停。
+    private var zeehoTouchLogCount = 0
     private var zeehoSelectClicks = 0
     private var zeehoSelectWork: DispatchWorkItem?
     private var zeehoHoldWork: DispatchWorkItem?
