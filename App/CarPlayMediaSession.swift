@@ -146,6 +146,8 @@ final class CarPlayMediaSession {
         let listener = try MediaTCPListener(queue: queue, peerAddress: peerAddress); videoListener = listener
         listener.onConnection = { [weak self] connection in
             guard let self, self.video == nil else { connection.stop(); return }
+            self.videoBytes = 0
+            self.videoPackets = 0
             self.video = connection; self.onLog?(CWL("视频 TCP 通道已连接"))
             connection.onBytes = { [weak self] bytes in
                 guard let self, let screen = self.screen else { return }
@@ -162,7 +164,7 @@ final class CarPlayMediaSession {
             }
             connection.onClose = { [weak self] _ in self?.video = nil; self?.onLog?(CWL("视频通道已关闭")) }
             connection.start()
-            self.recoverFirstVideoUnit(on: connection, attempt: 1)
+            self.armFirstVideoRecovery()
         }
         onLog?(CWL("视频监听器已在端口 {1} 就绪", [String(describing: listener.port)]))
         return listener.port
@@ -201,15 +203,20 @@ final class CarPlayMediaSession {
             self.stopVideoSource()
         }
         connection.start()
-        recoverFirstVideoUnit(on: connection, attempt: 1)
+        armFirstVideoRecovery()
     }
 
-    private func recoverFirstVideoUnit(on connection: MediaTCPConnection, attempt: Int) {
-        queue.asyncAfter(deadline: .now() + (attempt == 1 ? 2 : 3)) { [weak self, weak connection] in
-            guard let self, let connection, self.video === connection, (self.verifiedStreams == nil ? self.videoPackets == 0 : self.screen?.hasOpeningPicture == false) else { return }
+    private func armFirstVideoRecovery() {
+        guard let video, let event else { return }
+        recoverFirstVideoUnit(on: video, event: event, attempt: 1)
+    }
+
+    private func recoverFirstVideoUnit(on connection: MediaTCPConnection, event: MediaTCPConnection, attempt: Int) {
+        queue.asyncAfter(deadline: .now() + (attempt == 1 ? 2 : 3)) { [weak self, weak connection, weak event] in
+            guard let self, let connection, let event, self.video === connection, self.event === event, (self.verifiedStreams == nil ? self.videoPackets == 0 : self.screen?.hasOpeningPicture == false) else { return }
             let sent = self.requestKeyFrame()
             self.onLog?(CWL("等待首帧：视频 TCP 已读 {1} 字节，第 {2} 次关键帧请求{3}", [String(describing: self.videoBytes), String(describing: attempt), String(describing: sent ? CWL("已发送") : CWL("未发送"))]))
-            if attempt < 2 { self.recoverFirstVideoUnit(on: connection, attempt: attempt + 1) }
+            if attempt < 2 { self.recoverFirstVideoUnit(on: connection, event: event, attempt: attempt + 1) }
         }
     }
     private func acceptEvent(_ connection: MediaTCPConnection) {
@@ -243,6 +250,7 @@ final class CarPlayMediaSession {
         }
         connection.start()
         flushNightMode()
+        armFirstVideoRecovery()
     }
     var hasEventChannel: Bool { event != nil && eventCipher != nil }
     /// Full multitouch state: every slot is reported each time; missing slots report up.

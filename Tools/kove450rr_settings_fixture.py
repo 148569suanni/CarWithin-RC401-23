@@ -51,10 +51,11 @@ code = prefix + methods + '\n    func restore() {\n' + restore + '    }\n'
 code += '    func persistSelection() {\n' + save_id + '\n    }\n'
 code += '    func checkBrands() {\n' + brands + '''
         let kove = brands.filter { $0.1.contains(.kove450RRManIsland2) }
-        precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.kove450RR) && !kove[0].1.contains(.koveInstrument))
+        precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.kove450RR)
+                     && kove[0].1.contains(.kove800XHard) && !kove[0].1.contains(.koveInstrument))
         precondition(brands.filter { $0.1.contains(.sundiroNS125LA) }.first?.0 == CWL("本田"))
         precondition(brands.filter { $0.1.contains(.zxmoto25) }.first?.0 == CWL("张雪"))
-        precondition(brands.filter { $0.0 == CWL("首驱") }.map { $0.1 } == [[.shouqu, .shouqu5, .shouqu62]])
+        precondition(brands.filter { $0.0 == CWL("首驱") }.map { $0.1 } == [[.shouqu, .shouqu5, .shouqu5JPEG, .shouqu62]])
     }
     func verify() {
         let known: [HeadUnitOutput] = [.browser, .carLife, .airPlay, .tailing, .ninebot, .zeeho, .ninebotSeven,
@@ -62,10 +63,9 @@ code += '    func checkBrands() {\n' + brands + '''
             .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200,
             .kove450Rally, .kove800X, .shouqu, .zeehoAE4i, .koveInstrument, .zxmoto25, .zxmoto26, .ns150la,
             .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zeehoAE5i, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR,
-            .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2]
-        let slots = known.enumerated().map { ($0.offset, $0.element) } + [(47, .shouqu5), (48, .shouqu62)]
-        precondition(HeadUnitOutput(rawValue: 46) == nil)
-        for (id, expected) in slots {
+            .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2,
+            .kove800XHard, .shouqu5, .shouqu62, .shouqu5JPEG]
+        for (id, expected) in known.enumerated() {
             precondition(expected.rawValue == id)
             if expected == .koveInstrument {
                 defaults.set(id, forKey: "headUnitOutputV2")
@@ -82,6 +82,8 @@ code += '    func checkBrands() {\n' + brands + '''
         }
         checkBrands()
         precondition(HeadUnitOutput.kove450RR.motorcycleProfile?.transport == .erya)
+        precondition(HeadUnitOutput.kove800XHard.motorcycleProfile == .kove800XHard)
+        precondition(HeadUnitOutput.shouqu5JPEG.motorcycleProfile == .shouqu5JPEG)
         precondition(HeadUnitOutput.menuOrder.filter { $0.motorcycleProfile?.transport == .kove450RRH264 } == [.kove450RRManIsland2])
         for mode in [HeadUnitOutput.kove450RR, .kove450RRManIsland2] {
             precondition(mode.title.hasSuffix(CWL("（实验）")))
@@ -131,7 +133,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: IDs 0...45 and 47/48, unused 46, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, Shouqu routes")
+    print("PASS settings: IDs 0...49, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, KOVE EY and Shouqu routes")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))

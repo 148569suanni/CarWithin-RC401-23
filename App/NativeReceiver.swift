@@ -61,10 +61,15 @@ final class NativeReceiver {
     private let zeeho62 = Zeeho62Legacy.ZeehoOutput()
     var onZeehoState: ((String) -> Void)?
     private let ninebot = NinebotOutput()
+    var onStaleNinebotSource: (() -> Void)?
+    var onFirstNinebotVideo: (() -> Void)?
+    private var lastNinebotVideoAt: TimeInterval?
+    private var ninebotReconnectProbe = UUID()
     var onNinebotState: ((String) -> Void)?
     var onMotorcycleState: ((String) -> Void)?
     private let motorcycle = MotorcycleOutput(name: "motorcycle")
     private let kove24 = KoveOutput()
+    private let kove800XEY = Kove800XEYOutput()
     private let koveVideoSource = KoveVideoSourceLease()
     private let motorcyclePXC = CfmotoOutput(name: "motorcycle-pxc")
     private let cfmoto5 = CfmotoOutput(name: "cfmoto5")
@@ -80,6 +85,7 @@ final class NativeReceiver {
     /// Main thread: the primary browser's screen changed.
     var onBrowserDisplay: ((BrowserDisplay?, UUID?) -> Void)?
     /// Main thread: a browser keeps hitching.
+    var onStaleBrowserSource: (() -> Void)?
     var onBrowserStruggling: ((String, String) -> Void)?
     /// Main thread: the CarPlay car button was tapped (requestUI).
     var onCarUIRequested: (() -> Void)?
@@ -89,6 +95,8 @@ final class NativeReceiver {
     var onListening: ((UInt16) -> Void)?
     var onControlConnected: (() -> Void)?
     var onVideo: ((Data, VideoCodec) -> Void)?
+    var onFirstBrowserVideo: (() -> Void)?
+    private var receivedBrowserVideo = false
     var onAirPlayReady: ((UUID) -> Void)?
     var onVideoOutputState: ((String) -> Void)?
     var onFailure: (() -> Void)?
@@ -104,8 +112,27 @@ final class NativeReceiver {
         }
     }
 
+    private func watchNinebotVideoAfterReconnect(address: String, run: UUID) {
+        queue.async { [weak self] in
+            guard let self, self.generation == run else { return }
+            let probe = UUID(), reconnectAt = ProcessInfo.processInfo.systemUptime
+            self.ninebotReconnectProbe = probe
+            self.queue.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, self.generation == run, self.ninebotReconnectProbe == probe,
+                      (self.lastNinebotVideoAt ?? 0) < reconnectAt,
+                      ReceiverConfiguration.wifiIPv4Address() == address else { return }
+                self.log(CWL("九号仪表已重新回应，但本机 CarPlay 未恢复新画面"))
+                DispatchQueue.main.async { [weak self] in self?.onStaleNinebotSource?() }
+            }
+        }
+    }
+
+    func ninebotNavigationConfirmed() {
+        queue.async { [weak self] in self?.ninebot.navigationConfirmed() }
+    }
+
     func start(configuration: ReceiverConfiguration, identity: AccessoryIdentity, advertise: Bool = true,
-               preferredViewer: UUID? = nil) {
+               preferredViewer: UUID? = nil, requestNinebotNavigation: (() -> Void)? = nil) {
         let listening = onListening
         queue.async { [weak self] in
             guard let self else { return }
@@ -122,6 +149,14 @@ final class NativeReceiver {
             self.videoOutput.onControl = { [weak self] in self?.press($0) }
             self.videoOutput.onDisplay = { [weak self] display, viewerID in
                 DispatchQueue.main.async { self?.onBrowserDisplay?(display, viewerID) }
+            }
+            let browserSourceRun = self.generation
+            self.videoOutput.onStaleBrowserSource = { [weak self] in
+                self?.queue.async { [weak self] in
+                    guard let self, self.generation == browserSourceRun,
+                          !self.sessions.values.contains(where: { $0.media?.hasEventChannel == true }) else { return }
+                    DispatchQueue.main.async { self.onStaleBrowserSource?() }
+                }
             }
             self.videoOutput.onStruggling = { [weak self] peer, reason in DispatchQueue.main.async { self?.onBrowserStruggling?(peer, reason) } }
             if let target = configuration.zeehoAddress {
@@ -172,7 +207,10 @@ final class NativeReceiver {
                 let state: (String) -> Void = { [weak self] in self?.onMotorcycleState?($0) }
                 let log: (String) -> Void = { [weak self] in self?.log($0) }
                 let keyframe: () -> Void = { [weak self] in self?.requestKeyFrame(reason: "摩托车仪表解码恢复") }
-                if profile.transport == .kove24 {
+                if profile.transport == .kove800XEY {
+                    self.kove800XEY.start(targetAddress: address.isEmpty ? profile.defaultAddress : address,
+                                          width: profile.width, height: profile.height, onState: state, onLog: log, requestKeyframe: keyframe)
+                } else if profile.transport == .kove24 {
                     self.kove24.start(localAddress: configuration.address, profile: Kove800XProfile(topPadding: 110),
                         onState: state, onLog: log, onControl: { [weak self] control in
                             self?.queue.async { [weak self] in self?.press(control) }
@@ -207,10 +245,17 @@ final class NativeReceiver {
                 }
             }
             if let target = configuration.ninebotAddress {
+                let run = self.generation
                 self.ninebot.start(localAddress: configuration.address, targetAddress: target, mode: configuration.ninebotMode,
                     onState: { [weak self] in self?.onNinebotState?($0) },
                     onLog: { [weak self] in self?.log($0) },
-                    requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: CWL("九号解码恢复")) })
+                    requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: CWL("九号解码恢复")) },
+                    currentWiFiAddress: ReceiverConfiguration.wifiIPv4Address,
+                    waitsForNavigationAfterLoss: requestNinebotNavigation != nil,
+                    requestNavigation: {
+                        DispatchQueue.main.async { requestNinebotNavigation?() }
+                    },
+                    onTransportRecovered: { [weak self] address in self?.watchNinebotVideoAfterReconnect(address: address, run: run) })
             }
             if let target = configuration.tailingAddress {
                 self.tailing.onLog = { [weak self] in self?.log($0) }
@@ -459,12 +504,15 @@ final class NativeReceiver {
     private func stopOnQueue() {
         DispatchQueue.main.async { [weak self] in self?.discoveryService?.stop(); self?.discoveryService = nil }
         generation = UUID(); listener?.cancel(); listener = nil
+        receivedBrowserVideo = false
+        lastNinebotVideoAt = nil
         videoOutput.stop()
         carLife.stop()
         zeeho.stop()
         zeeho62.stop()
         ninebot.stop()
         kove24.stop()
+        kove800XEY.stop()
         koveVideoSource.invalidate()
         motorcycle.stop()
         motorcyclePXC.stop()
@@ -620,13 +668,26 @@ final class NativeReceiver {
                         self.keyframeArrived()
                     }
                     self.videoOutput.append(data, codec: codec)
+                    if configuration.videoOutputPort != nil, keyframe, !self.receivedBrowserVideo {
+                        self.receivedBrowserVideo = true
+                        DispatchQueue.main.async { [weak self] in self?.onFirstBrowserVideo?() }
+                    }
                     if configuration.zeehoAddress != nil {
                         if configuration.zeehoProfile == .zeeho62 { self.zeeho62.append(data, codec: codec, keyframe: keyframe) }
                         else { self.zeeho.append(data, codec: codec, keyframe: keyframe) }
                     }
-                    if configuration.ninebotAddress != nil { self.ninebot.append(data, codec: codec, keyframe: keyframe) }
+                    if configuration.ninebotAddress != nil {
+                        if keyframe && self.lastNinebotVideoAt == nil {
+                            DispatchQueue.main.async { [weak self] in self?.onFirstNinebotVideo?() }
+                        }
+                        if self.lastNinebotVideoAt != nil || keyframe {
+                            self.lastNinebotVideoAt = ProcessInfo.processInfo.systemUptime
+                        }
+                        self.ninebot.append(data, codec: codec, keyframe: keyframe)
+                    }
                     if let profile = configuration.motorcycleProfile {
-                        if profile.transport == .kove24 { self.kove24.append(data, codec: codec, keyframe: keyframe) }
+                        if profile.transport == .kove800XEY { self.kove800XEY.append(data, codec: codec, keyframe: keyframe) }
+                        else if profile.transport == .kove24 { self.kove24.append(data, codec: codec, keyframe: keyframe) }
                         else if profile.transport == .easyConn { self.motorcyclePXC.append(data, codec: codec, keyframe: keyframe) }
                         else if profile.transport != .kove450RRH264 || self.koveVideoSource.accepts(media.videoSourceID) {
                             self.motorcycle.append(data, codec: codec, keyframe: keyframe)

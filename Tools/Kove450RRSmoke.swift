@@ -119,6 +119,12 @@ struct CfmotoProfile {
         try expect(MotorcycleProfile.kove450RRManIsland2.transport == .kove450RRH264 && MotorcycleProfile.kove450RRManIsland2.usesEryaPorts, "independent transport")
         try expect(MotorcycleProfile.kove450RRManIsland2.width == 640 && MotorcycleProfile.kove450RRManIsland2.height == 352 && MotorcycleProfile.kove450RRManIsland2.fps == 30, "preset dimensions")
         try expect(MotorcycleProfile.koveInstrument.transport == .erya && MotorcycleProfile.koveInstrument.height == 480 && MotorcycleProfile.koveInstrument.fps == 10, "JPEG preset unchanged")
+        try expect(MotorcycleProfile.kove450RR.transport == .erya && MotorcycleProfile.kove450RR.usesEryaPorts, "450RR JPEG stays on Erya")
+        let hard = MotorcycleProfile.kove800XHard
+        try expect(hard.transport == .kove800XEY && !hard.usesEryaPorts, "800X Hard uses its independent EY transport")
+        let jpeg5 = MotorcycleProfile.shouqu5JPEG
+        try expect(jpeg5.transport == .shouqu && jpeg5.shouquVideoSize == nil && !jpeg5.usesEryaPorts
+                   && jpeg5.width == 800 && jpeg5.height == 480 && jpeg5.fps == 5, "Shouqu 5-inch JPEG stays outside both H.264 paths")
         try expect(MotorcycleProfile.kove450Rally.transport == .thinkerRide && MotorcycleProfile.kove625X.transport == .yunmo, "other KOVE transports unchanged")
     }
     static func pushFlow() throws {

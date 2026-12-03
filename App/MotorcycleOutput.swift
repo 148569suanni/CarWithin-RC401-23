@@ -100,7 +100,7 @@ final class MotorcycleOutput {
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
             self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
-            self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, log: onLog) : nil
+            self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, jpeg5: profile == .shouqu5JPEG, pushVideo: profile == .shouqu62, log: onLog) : nil
             self.onState = onState
             self.onLog = onLog
             self.requestKeyframe = requestKeyframe
@@ -156,7 +156,7 @@ final class MotorcycleOutput {
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")
                             continue
                         }
-                        if profile.shouquVideoSize != nil { try shouqu?.waitForVideoSlot() }
+                        if profile == .shouqu5 { try shouqu?.waitForVideoSlot() }
                         var revision: UInt64?
                         let result = queue.sync { () -> H264EncodedFrame? in
                             guard active, let image = latest else { return nil }
@@ -376,13 +376,50 @@ final class MotorcycleOutput {
             }
         }
 
+        private var shouquSQBitrate: Int?
+        private var shouquSQLargestFrame = 0
+        private var shouquSQNextFrameReport: TimeInterval?
+
         private func encode(_ image: CVPixelBuffer, at now: Double, forceKeyframe: Bool) -> H264EncodedFrame? {
+            guard profile.shouquVideoSize != nil else {
+                return encodeFrame(image, at: now, forceKeyframe: forceKeyframe)
+            }
+            var forceIDR = forceKeyframe
+            for _ in 0..<4 {
+                guard let frame = encodeFrame(image, at: now, forceKeyframe: forceIDR) else { return nil }
+                shouquSQLargestFrame = max(shouquSQLargestFrame, frame.data.count)
+                if let deadline = shouquSQNextFrameReport {
+                    if now >= deadline {
+                        onLog("\(profile.title) H.264：最近窗口最大单元 \(shouquSQLargestFrame) 字节，目标码率 \(shouquSQBitrate ?? profile.width * profile.height * 3) bps")
+                        shouquSQLargestFrame = 0
+                        shouquSQNextFrameReport = now + 5
+                    }
+                } else {
+                    shouquSQNextFrameReport = now + 5
+                }
+                if frame.data.count <= ShouquProtocol.maximumSQVideoBytes { return frame }
+
+                // A rejected access unit may be a reference. Restart the encoder so
+                // the next transmitted picture starts a new, self-contained GOP.
+                encoder?.invalidate()
+                encoder = nil
+                let previous = shouquSQBitrate ?? profile.width * profile.height * 3
+                let reduced = max(150_000, previous * 72 / 100)
+                onLog("\(profile.title) H.264：单元 \(frame.data.count) 字节超限，目标码率 \(previous) → \(reduced) bps")
+                guard reduced < previous else { return nil }
+                shouquSQBitrate = reduced
+                forceIDR = true
+            }
+            return nil
+        }
+
+        private func encodeFrame(_ image: CVPixelBuffer, at now: Double, forceKeyframe: Bool) -> H264EncodedFrame? {
             do {
                 if encoder == nil {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
                     encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
                                               fps: profile == .kove650 ? 25 : profile.fps,
-                                              bitrate: kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3,
+                                              bitrate: shouquSQBitrate ?? (kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3),
                                               profileLevel: kove450RR != nil ? kVTProfileLevel_H264_Main_3_0 : kVTProfileLevel_H264_Baseline_AutoLevel) { [weak self] result in
                         guard let self else { return }
                         self.lock.withLock { self.encoded = result }

@@ -5,6 +5,7 @@ import Foundation
 enum ShouquProtocol {
     static let width = 480, height = 208
     static let maximumJPEGBytes = 40 * 1024
+    static let maximumSQVideoBytes = 200 * 1024
     static let package = "com.skymotor.wujie" // Instrument client protocol identifier.
     static var hello: Data {
         get throws {
@@ -48,7 +49,7 @@ enum ShouquProtocol {
 
     static func sqVideoResponse(_ frame: Data?) throws -> Data {
         if let frame {
-            guard frame.count > 4, frame.count <= 200 * 1024, frame.starts(with: [0, 0, 0, 1]) else {
+            guard frame.count > 4, frame.count <= maximumSQVideoBytes, frame.starts(with: [0, 0, 0, 1]) else {
                 throw TailingError.protocolFailure("首驱 SQ H.264 访问单元无效或超过 200 KiB")
             }
         }
@@ -75,6 +76,31 @@ enum ShouquProtocol {
             throw TailingError.protocolFailure(CWL("首驱视区配置缺失或分辨率与当前 Profile 不符。"))
         }
     }
+    static func jpeg5ViewSize(_ payload: Data) throws -> (width: Int, height: Int) {
+        let object = try TailingProtocol.object(payload)
+        let config = object["viewAreaConfig"] as? [String: Any]
+        let area = (config?["viewAreas"] as? [[String: Any]])?.first
+        guard let width = area?["width"] as? Int, let height = area?["height"] as? Int,
+              width == 800, (400...480).contains(height) else {
+            throw TailingError.protocolFailure("首驱 5 寸 JPEG 视区尺寸不受支持")
+        }
+        return (width, height)
+    }
+    static func pushMediaConfiguration(_ payload: Data) throws -> (width: Int, height: Int, reply: Data) {
+        guard payload.count >= 4 else { throw TailingError.protocolFailure("首驱推流媒体配置过短") }
+        let width = Int(payload.uint16LE(0)) & ~1
+        let height = (Int(payload.uint16LE(2)) + 1) & ~1
+        guard width == 1024, (480...576).contains(height) else {
+            throw TailingError.protocolFailure("首驱 6.2 寸 H.264 协商尺寸不受支持")
+        }
+        let rawEncoder = payload.count >= 12 ? payload.uint32LE(8) : 0
+        var reply = Data()
+        reply.appendLE(rawEncoder == 0 ? UInt32(2) : rawEncoder)
+        reply.appendLE(UInt16(width))
+        reply.appendLE(UInt16(height))
+        reply.append(payload.count >= 30 ? payload[29] : 0)
+        return (width, height, reply)
+    }
     static func viewAccepted() -> Data { Data("{\"viewAreaConfig\":{\"state\":0}}".utf8) }
     static func imageResponse(_ jpeg: Data?) throws -> Data {
         var result = Data()
@@ -94,4 +120,6 @@ struct ShouquPorts {
     var view: UInt16 = 10711
     var image: UInt16 = 10710
     var hello: UInt16 = 10930
+    var media: UInt16 = 10921
+    var video: UInt16 = 10920
 }
