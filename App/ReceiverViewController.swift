@@ -2099,11 +2099,25 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         startupHintTask = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: task)
     }
-    private func instrumentAutoStartEndpoint() -> (local: String, target: String, key: String)? {
-        guard outputMode.cfmoto, let local = ReceiverConfiguration.wifiIPv4Address() else { return nil }
-        let typed = cfmotoAddressField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard let target = typed.isEmpty ? PxcConnection.gateway(for: local) : typed else { return nil }
-        return (local, target, "\(outputMode.rawValue):\(local):\(target)")
+    private var isZeehoAutoStartOutput: Bool {
+        outputMode.zeehoProfile != nil && outputMode != .qjSaisai450
+    }
+    private func instrumentAutoStartEndpoint() -> (local: String, targets: [String], key: String, phoneType: PxcAutoStartProbe.PhoneType)? {
+        guard outputMode.cfmoto || isZeehoAutoStartOutput,
+              let local = ReceiverConfiguration.wifiIPv4Address() else { return nil }
+        let field = outputMode.cfmoto ? cfmotoAddressField : activeZeehoAddressField
+        let typed = field.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let targets: [String]
+        if isZeehoAutoStartOutput && usesAutomaticZeehoAddress {
+            targets = TailingDiscovery.autoStartCandidates(localIP: local)
+        } else if let target = typed.isEmpty ? PxcConnection.gateway(for: local) : typed {
+            targets = [target]
+        } else {
+            return nil
+        }
+        guard !targets.isEmpty else { return nil }
+        return (local, targets, "\(outputMode.rawValue):\(local):\(targets.joined(separator: ","))",
+                isZeehoAutoStartOutput ? .iOS : .android)
     }
     @objc private func instrumentAutoStartChanged() {
         UserDefaults.standard.set(instrumentAutoStartSwitch.isOn, forKey: "experimentalInstrumentAutoStart")
@@ -2122,6 +2136,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
     private func probeInstrumentAutoStart() {
+        if isZeehoAutoStartOutput, ReceiverConfiguration.wifiIPv4Address() == nil {
+            instrumentAutoStartSuppressed = nil
+        }
         guard instrumentAutoStartSwitch.isOn, !instrumentAutoStartProbing, !running, !waitingForNetwork,
               modeControl.selectedSegmentIndex == 1, identity != nil,
               UIApplication.shared.applicationState == .active, presentedViewController == nil,
@@ -2134,7 +2151,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         instrumentAutoStartProbing = true
         let generation = instrumentAutoStartGeneration
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let verified = PxcAutoStartProbe.verify(localIP: endpoint.local, targetIP: endpoint.target)
+            let verified = endpoint.targets.contains {
+                PxcAutoStartProbe.verify(localIP: endpoint.local, targetIP: $0, phoneType: endpoint.phoneType)
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.instrumentAutoStartProbing = false
@@ -2144,7 +2163,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                       UIApplication.shared.applicationState == .active, self.presentedViewController == nil,
                       self.instrumentAutoStartEndpoint()?.key == endpoint.key else { return }
                 self.instrumentAutoStartSuppressed = endpoint.key
-                self.log("实验自动启动：已核对春风 PXC 探测应答，启动本机 CarPlay")
+                self.log("实验自动启动：已收到当前档位的仪表探测应答，启动本机 CarPlay")
                 self.toggleReceiver()
             }
         }
@@ -3936,8 +3955,8 @@ extension ReceiverViewController {
     }
 
     private func experimentSections() -> [SettingsSection] {
-        let automatic = SettingsSection(CWL("仪表自动启动（实验）"), footer: CWL("默认关闭。当前仅支持春风 5/6.2 寸：App 在前台、未运行且不在设置页面时，核对 PXC 投屏探测应答后启动。需先加入仪表 Wi-Fi 并填好本机 CarPlay 网络设置；不是后台唤醒。手动停止后，当前地址不再自动启动，可关闭再开启此开关重试。"), [
-            .control(CWL("检测到春风仪表自动启动"), icon: ("bolt.car.fill", .systemOrange), instrumentAutoStartSwitch)
+        let automatic = SettingsSection(CWL("仪表自动启动（实验）"), footer: CWL("默认关闭。支持春风 5/6.2 寸和极核档位。加入仪表 Wi-Fi 并填好 CarPlay 网络设置后，保持 App 在前台并退出设置，收到仪表应答后自动启动。手动停止后，可重新打开开关以在同一网络重试。"), [
+            .control(CWL("检测到春风或极核仪表自动启动"), icon: ("bolt.car.fill", .systemOrange), instrumentAutoStartSwitch)
         ])
         var sections = [automatic, SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
             .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.statusLabel.text }) { [unowned self] in
