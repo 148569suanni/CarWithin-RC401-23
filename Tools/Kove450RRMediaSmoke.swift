@@ -2,12 +2,15 @@ import Foundation
 import CoreImage
 import VideoToolbox
 
-enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS } }
-struct CfmotoProfile {
+enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25, ufr150, yilianTravel, qj600RS } }
+struct PxcProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
     var packageOverride: String? = nil
+    var scalesBitrateWithFPS = false
+    var usesNegotiatedFPS = false
+    var acksUnknownCommands = false
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {

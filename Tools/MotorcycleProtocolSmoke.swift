@@ -11,13 +11,16 @@ private final class Box<T>: @unchecked Sendable {
     func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
 }
 enum PxcConnection {
-    enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS }
+    enum Variant { case standard, ns150la, ns125la, ns150gx25, ufr150, yilianTravel, qj600RS }
 }
-struct CfmotoProfile {
+struct PxcProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
     var packageOverride: String? = nil
+    var scalesBitrateWithFPS = false
+    var usesNegotiatedFPS = false
+    var acksUnknownCommands = false
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
@@ -27,7 +30,7 @@ final class ThinkerRideBLE {
 }
 @main struct MotorcycleProtocolTests {
     static func main() throws {
-        try expect(MotorcycleProfile.allCases.count == 31, "profile list")
+        try expect(MotorcycleProfile.allCases.count == 32, "profile list")
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
         let ns150gx = MotorcycleProfile.ns150gx25.pxcProfile
@@ -36,8 +39,14 @@ final class ThinkerRideBLE {
         try expect(MotorcycleProfile.ns150gx25.menuTitle == MotorcycleProfile.ns150gx25.title, "verified NS150GX (2025) menu title omits experimental suffix")
         let rt150e = MotorcycleProfile.zongshenRT150E.pxcProfile
         try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.pxcVariant == .ns125la && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E], "PXC package override is exclusive to RT150E")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .qjSaisai600RS, .kove800XEasyConn],
+        let ufr = MotorcycleProfile.ufr150vvl.pxcProfile
+        try expect(ufr.width == 800 && ufr.height == 384 && ufr.fps == 30 && ufr.bitrate == 4_194_304
+                   && ufr.pxcVariant == .ufr150 && ufr.discoversEasyConn
+                   && ufr.packageOverride == "com.steelmate.hjcnmoto" && ufr.acksUnknownCommands,
+                   "UFR150VVL has its own variant with pull-driven scheduling, its package and acks")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E, .ufr150vvl], "PXC package override is limited to profiles that need it")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.acksUnknownCommands } == [.ufr150vvl], "unknown-command ack relaxation stays exclusive to UFR150VVL")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .kove800XEasyConn],
                    "only known profiles use nonstandard PXC variants")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove625X.menuTitle == MotorcycleProfile.kove625X.title, "verified 625X menu title")

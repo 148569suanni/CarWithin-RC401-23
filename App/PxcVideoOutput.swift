@@ -2,16 +2,10 @@ import CoreImage
 import Foundation
 import VideoToolbox
 
-/// 春风仪表（HUName 形如 CFMOTO-xxxxxx）的输出规格。
-/// 仪表原生像素：5 寸 800×386，6.2 寸 1024×515；H.264 4:2:0 要求偶数，
-/// 1024×515 按 1024×516 编码，协议里回给仪表的就是实际编码尺寸。
-///
-/// 2026-11-26 改动（对齐极核 AE2 Pro 逻辑，见 TailingDisplayProfile.zeehoAE2）：
-/// 5 寸不再写死 30 FPS / 3.5 Mbit/s，改成默认 25 FPS / 2.5 Mbit/s，
-/// 实际帧率、码率跟仪表协商结果走：码率 = 2_500_000 * fps / 25。
-/// 尺寸也不再按 16 对齐（800×386 会被压成 800×384），
-/// 改成只保证偶数（800×386 保持 800×386，1024×515 编成 1024×516）。
-struct CfmotoProfile: Equatable {
+/// EasyConn/PXC 视频输出规格（10920/10921/10922）。
+/// 春风、豪爵等使用同一套 PXC 视频通道的车型共用这个类型；品牌预设放在
+/// `CfmotoPresets`，UFR 等车型通过 `MotorcycleProfile.pxcProfile` 提供参数。
+struct PxcProfile: Equatable {
     let width: Int
     let height: Int
     let fps: Int
@@ -21,10 +15,18 @@ struct CfmotoProfile: Equatable {
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
     /// 覆盖探测/身份回包里的 packageName（部分亿连车机只认特定包名）。
+    /// UFR150VVL 用 com.steelmate.hjcnmoto。
     var packageOverride: String? = nil
+    /// 春风 5 寸按协商帧率换算码率/帧率；UFR 等固定规格车型保持 false。
+    var scalesBitrateWithFPS = false
+    var usesNegotiatedFPS = false
+    /// 车型需要「未知偶数命令回空确认」时开启（UFR150VVL 实测必需）。
+    var acksUnknownCommands = false
+    /// 选择输出对象/队列时用这个标签，**不要**用 `==` 比较整份 profile：
+    /// 参数相同的车型会相等，但它们的会话与队列不能共用。
+    var sink: Sink = .generic
 
-    static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
-    static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
+    enum Sink: Equatable { case generic, cfmotoFiveInch, cfmotoSixInch }
 
     var encodeWidth: Int { width - width % 2 }
     var encodeHeight: Int { height % 2 == 0 ? height : height + 1 }
@@ -40,20 +42,31 @@ struct CfmotoProfile: Equatable {
     static func bitrate(for fps: Int) -> Int { 2_500_000 * max(1, fps) / 25 }
 }
 
-/// 春风仪表投屏输出：把 CarPlay 的 H.264 解回像素，缩放成仪表尺寸重新编码，
-/// 再按仪表逐帧请求（PXC 协议，10920/10921/10922）送过去。
+/// 春风仪表预设。5 寸 / 6.2 寸共用地址与端口，只有画面规格不同。
+/// 只有 5 寸跟协商结果走（帧率与码率），6.2 寸仍固定 30 FPS / 4.5 Mbit/s。
+enum CfmotoPresets {
+    static let fiveInch = PxcProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000,
+                                     label: "春风 5 寸", scalesBitrateWithFPS: true, usesNegotiatedFPS: true,
+                                     sink: .cfmotoFiveInch)
+    static let sixInch = PxcProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000,
+                                    label: "春风 6.2 寸",
+                                    sink: .cfmotoSixInch)
+}
+
+/// EasyConn/PXC 视频输出：把 CarPlay 的 H.264 解回像素，缩放成仪表尺寸重新编码，
+/// 再按仪表逐帧请求（10920/10921/10922）送过去。
 /// 握手、身份、SN 校验、媒体配置全部由 PxcConnection 负责。
-final class CfmotoOutput {
+final class PxcVideoOutput {
     private let queue: DispatchQueue
     private var session: Session?
 
-    init(name: String = "cfmoto") {
+    init(name: String) {
         queue = DispatchQueue(label: "CarWithin.\(name)", qos: .userInitiated)
     }
 
     deinit { stop() }
 
-    func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo, profile: CfmotoProfile,
+    func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo, profile: PxcProfile,
                onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
                requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil) {
         stop()
@@ -78,7 +91,7 @@ final class CfmotoOutput {
 
     private final class Session: @unchecked Sendable {
         let queue: DispatchQueue
-        let profile: CfmotoProfile
+        let profile: PxcProfile
         let onState: (String) -> Void
         let onLog: (String) -> Void
         let requestKeyframe: () -> Void
@@ -109,6 +122,9 @@ final class CfmotoOutput {
         private var scaledBufferSize = (0, 0)
         private var parameters = VideoParameterSets(codec: .h264)
         private var waitingForIDR = true
+        /// 待送出的画面：只保留最新解码帧，和 1.1.9 / 上游 `CfmotoOutput` 一致。
+        /// 仪表是逐帧拉取，积压的旧帧只会让画面越拖越旧；真积压时直接换最新帧，
+        /// 不丢整队、不重新要 IDR（那会让仪表在一次抖动里连续等关键帧）。
         private var latest: CVPixelBuffer?
         private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
         private var lastKeyframe = -Double.infinity
@@ -116,7 +132,7 @@ final class CfmotoOutput {
         private var status = ""
 
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, phone: TailingPhoneInfo,
-             profile: CfmotoProfile, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
+             profile: PxcProfile, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
              requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil) {
             self.queue = queue
             self.localAddress = localAddress
@@ -158,8 +174,10 @@ final class CfmotoOutput {
                                              identityProvider: identityProvider,
                                              discoversEasyConn: profile.discoversEasyConn,
                                              variant: profile.pxcVariant,
-                                             packageOverride: profile.packageOverride, log: onLog)
+                                             packageOverride: profile.packageOverride,
+                                             acksUnknownCommands: profile.acksUnknownCommands, log: onLog)
                     guard installConnection(conn) else { break }
+                    let respondsToEveryPull = profile.pxcVariant.respondsToEveryPull
                     do {
                         try conn.start()
                         guard active else { break }
@@ -169,8 +187,8 @@ final class CfmotoOutput {
                             encodeHeight = size.height
                             // 极核逻辑：用仪表报的 fps，码率按 2.5 Mbit/s @25 FPS 线性换算。
                             // 例：仪表报 25 → 2.5 Mbit/s，报 30 → 3.0 Mbit/s。
-                            effectiveFps = profile == .fiveInch ? size.fps : profile.fps
-                            effectiveBitrate = profile == .fiveInch ? CfmotoProfile.bitrate(for: size.fps) : profile.bitrate
+                            effectiveFps = profile.usesNegotiatedFPS ? size.fps : profile.fps
+                            effectiveBitrate = profile.scalesBitrateWithFPS ? PxcProfile.bitrate(for: size.fps) : profile.bitrate
                             encoder?.invalidate()
                             encoder = nil
                             lastKeyframe = -.infinity
@@ -179,8 +197,7 @@ final class CfmotoOutput {
                         report("仪表已连接，等待 CarPlay 画面…")
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
-                        let respondsToEveryPull = profile.pxcVariant.respondsToEveryPull
-                        let waivablePullDelay = profile.pxcVariant == .ns150gx25
+                        let waivablePullDelay = profile.pxcVariant.waivesPullDelay
                         let interval = 1.0 / Double(effectiveFps)
                         while active {
                             try conn.checkHealth()
@@ -203,8 +220,11 @@ final class CfmotoOutput {
                             } else {
                                 let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
                                 if !ready || remaining > 0 {
-                                    if respondsToEveryPull { try conn.sendEmptyFrame() }
-                                    else { Thread.sleep(forTimeInterval: ready ? min(remaining, 0.04) : 0.05) }
+                                    if respondsToEveryPull {
+                                        try conn.sendEmptyFrame()
+                                    } else {
+                                        Thread.sleep(forTimeInterval: ready ? min(remaining, 0.04) : 0.05)
+                                    }
                                     continue
                                 }
                                 if !respondsToEveryPull { try conn.waitForH264Request() }
@@ -217,7 +237,7 @@ final class CfmotoOutput {
                             }
                             guard let result else {
                                 if respondsToEveryPull { try conn.sendEmptyFrame(); continue }
-                                // 仪表已经拉帧，这里保留请求，最多等 3 秒以容忍锁屏重建期间的编码恢复与关键帧到达。
+                                // 其余车型保留原样：最多等 3 秒重建编码器，等不到才判失败重连。
                                 var recovered: H264EncodedFrame?
                                 for _ in 0..<60 where active && recovered == nil {
                                     try conn.checkHealth()
@@ -241,7 +261,7 @@ final class CfmotoOutput {
                         }
                     } catch {
                         if active {
-                            if profile.discoversEasyConn && !profile.pxcVariant.respondsToEveryPull {
+                            if profile.discoversEasyConn && !respondsToEveryPull {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
                             }
@@ -338,6 +358,8 @@ final class CfmotoOutput {
                 return (true, false)
             }
             if firstFrame { onLog("\(profile.label) 已收到 CarPlay 视频帧（首帧 \(data.count) 字节，关键帧=\(keyframe)）") }
+            // 与上游一致：积压时只丢「后续帧」并要一个 IDR（`skipping` 已在上面置位），
+            // 不清空已解出的 latest、也不把解码器打回等 IDR——那会把当前画面一起丢掉。
             if needsKeyframe { requestKeyframe() }
             guard accepted else { return }
             queue.async { [self] in

@@ -66,9 +66,9 @@ final class NativeReceiver {
     private let motorcycle = MotorcycleOutput(name: "motorcycle")
     private let kove24 = KoveOutput()
     private let koveVideoSource = KoveVideoSourceLease()
-    private let motorcyclePXC = CfmotoOutput(name: "motorcycle-pxc")
-    private let cfmoto5 = CfmotoOutput(name: "cfmoto5")
-    private let cfmoto62 = CfmotoOutput(name: "cfmoto62")
+    private let motorcyclePXC = PxcVideoOutput(name: "motorcycle-pxc")
+    private let cfmoto5 = PxcVideoOutput(name: "cfmoto5")
+    private let cfmoto62 = PxcVideoOutput(name: "cfmoto62")
     var onCfmotoState: ((String) -> Void)?
     private let tailing = TailingOutput()
     var onTailingState: ((String) -> Void)?
@@ -154,7 +154,7 @@ final class NativeReceiver {
             if let profile = configuration.cfmotoProfile,
                let target = configuration.cfmotoAddress.flatMap({ $0.isEmpty ? nil : $0 })
                    ?? PxcConnection.gateway(for: configuration.address) {
-                let output = profile == .sixInch ? self.cfmoto62 : self.cfmoto5
+                let output = profile.sink == .cfmotoSixInch ? self.cfmoto62 : self.cfmoto5
                 let phone = configuration.tailingPhoneInfo ?? TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
                     versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
                     model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
@@ -630,7 +630,7 @@ final class NativeReceiver {
                         }
                     }
                     if let cfmoto = configuration.cfmotoProfile {
-                        let output = cfmoto == .sixInch ? self.cfmoto62 : self.cfmoto5
+                        let output = cfmoto.sink == .cfmotoSixInch ? self.cfmoto62 : self.cfmoto5
                         output.append(data, codec: codec, keyframe: keyframe)
                     }
                     if configuration.tailingAddress != nil { self.tailing.append(data, codec: codec) }

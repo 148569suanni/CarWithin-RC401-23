@@ -9,12 +9,23 @@ import Foundation
 /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
 final class PxcConnection: @unchecked Sendable {
     enum Variant: Equatable {
-        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS
+        case standard, ns150la, ns125la, ns150gx25, ufr150, yilianTravel, qj600RS
 
-        var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
-        var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 }
-        var usesWakeProbe: Bool { self == .ns150la || self == .ns150gx25 }
-        var respondsToEveryPull: Bool { self == .ns150la || self == .ns150gx25 }
+        /// 每个车型一个独立 case，行为从下面的能力位推导。案例相同也不合并：
+        /// 合并后一个车型的调整会悄悄改到另一个车型（UFR 曾经因为借用 `.ns150gx25`
+        /// 白拿了 Android 上报、`client_set` 空串、identifier 回显三处与它无关的决定）。
+        ///
+        /// 网关唤醒探测一组：跳过 mDNS，按网关/固定地址做 10930 完整握手，仪表逐帧拉取。
+        private var probesGateway: Bool { self == .ns150la || self == .ns150gx25 || self == .ufr150 }
+        /// 仪表每来一个拉取就立刻回一帧，不按目标帧率节流（UFR 走这条最稳）。
+        var waivesPullDelay: Bool { self == .ns150gx25 || self == .ufr150 }
+        /// 探测包按 Android App 上报；UFR 用 iOS 身份也能连，保持原样。
+        var reportsAndroidClient: Bool { self == .ns125la || self == .ns150la || self == .ns150gx25 }
+
+        var packageName: String? { self == .ns125la || probesGateway ? "com.sundirohonda.app" : nil }
+        var skipsEasyConnDiscovery: Bool { probesGateway }
+        var usesWakeProbe: Bool { probesGateway }
+        var respondsToEveryPull: Bool { probesGateway }
     }
 
     struct MediaSize: Equatable {
@@ -64,6 +75,9 @@ final class PxcConnection: @unchecked Sendable {
     private let packageOverride: String?
     private let discoversEasyConn: Bool
     private let variant: Variant
+    /// 车型需要「未知偶数命令回空确认」时开启（UFR150VVL 实测必需）。
+    /// 默认关闭，避免改变春风等已验收车型的应答集合。
+    private let acksUnknownCommands: Bool
     private let phone: TailingPhoneInfo
     private let dashboard: String
     private let identityProvider: () throws -> TailingIdentity
@@ -84,16 +98,21 @@ final class PxcConnection: @unchecked Sendable {
     private var pendingFrameRequests = 0
     private var negotiated = MediaSize(width: 800, height: 384, fps: 30)
     private var framesSent = 0
+    /// 最后一帧送出时刻（systemUptime）与累计拉取请求数，只用于超时诊断。
+    private var lastFrameSentAt: TimeInterval = 0
+    private var pullRequestsReceived = 0
 
     init(localIP: String, targetIP: String, phone: TailingPhoneInfo, dashboard: String,
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          discoversEasyConn: Bool = false,
          variant: Variant = .standard,
          packageOverride: String? = nil,
+         acksUnknownCommands: Bool = false,
          log: @escaping (String) -> Void) {
         self.packageOverride = packageOverride
         self.discoversEasyConn = discoversEasyConn
         self.variant = variant
+        self.acksUnknownCommands = acksUnknownCommands
         self.localIP = localIP
         self.targetIP = targetIP
         self.phone = phone
@@ -155,7 +174,7 @@ final class PxcConnection: @unchecked Sendable {
         let requestedExtension = body.count >= 30 ? body[body.startIndex + 29] : 0
         let extensionFlag: UInt8?
         switch variant {
-        case .standard, .qj600RS, .ns150gx25: extensionFlag = requestedExtension
+        case .standard, .qj600RS, .ns150gx25, .ufr150: extensionFlag = requestedExtension
         case .yilianTravel: extensionFlag = nil
         case .ns150la: extensionFlag = nil
         case .ns125la: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
@@ -165,7 +184,7 @@ final class PxcConnection: @unchecked Sendable {
             : MediaSize(width: width & ~1, height: height % 2 == 0 ? height : height + 1, fps: fps)
         let replyEncoder: UInt32
         switch variant {
-        case .standard, .qj600RS, .ns150gx25: replyEncoder = encoder == 0 ? 2 : encoder
+        case .standard, .qj600RS, .ns150gx25, .ufr150: replyEncoder = encoder == 0 ? 2 : encoder
         case .ns150la, .ns125la: replyEncoder = 3
         case .yilianTravel: replyEncoder = 0
         }
@@ -255,7 +274,9 @@ final class PxcConnection: @unchecked Sendable {
             guard let deadline else { return fallback }
             return max(0.001, min(fallback, deadline.timeIntervalSinceNow))
         }
-        let body = try TailingProtocol.json(["phoneType": "Android", "packageName": packageOverride ?? variant.packageName ?? discoveryPackage ?? phone.package])
+        let package = packageOverride ?? variant.packageName ?? discoveryPackage ?? phone.package
+        log("\(dashboard) 探测包名=\(package)，目标=\(targetIP):\(probePort)")
+        let body = try TailingProtocol.json(["phoneType": "Android", "packageName": package])
         try socket.write(TailingProtocol.control(Command.probe, payload: body), timeout: timeout(5))
         let reply = try TailingProtocol.readControl { try socket.readExactly($0, timeout: timeout(4)) }
         let text = String(data: reply.payload, encoding: .utf8) ?? ""
@@ -414,9 +435,15 @@ final class PxcConnection: @unchecked Sendable {
         case Command.queryTime where variant.usesWakeProbe:
             try reply(socket, request, payload: Self.timePayload())
         default:
-            log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
-                       request.command, request.payload.count))
-            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel), Self.needsGenericAck(request.command) {
+            let payloadText = String(data: request.payload, encoding: .utf8)
+                ?? request.payload.prefix(64).map { String(format: "%02x", $0) }.joined()
+            log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节，id=0x%08x） payload=%@",
+                       request.command, request.payload.count, request.identifier, String(payloadText.prefix(240))))
+            // UFR150VVL / EasyConn 在 SN 校验后会先发 0x107a0、0x10630，等一个 cmd+1 的
+            // 空确认才继续媒体配置（0x0010）。默认关闭，避免改变春风等已验收车型的应答集合。
+            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS
+                || variant == .yilianTravel || acksUnknownCommands),
+               Self.needsGenericAck(request.command) {
                 try reply(socket, request, payload: Data())
                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
             }
@@ -479,7 +506,7 @@ final class PxcConnection: @unchecked Sendable {
             "phoneBrand": "Apple",
             "phoneModel": phone.model,
             "phoneOsVersion": phone.systemVersion,
-            "phoneOs": variant.packageName == nil ? "iOS" : "Android",
+            "phoneOs": variant.reportsAndroidClient ? "Android" : "iOS",
             "package": packageOverride ?? variant.packageName ?? phone.package,
             "versionCode": variant == .ns125la ? 100 : phone.versionCode,
             "token": 0,
@@ -490,7 +517,7 @@ final class PxcConnection: @unchecked Sendable {
             "supportFunction": variant == .ns125la ? supportFunction : 0,
             "appVersionFingerPrint": variant == .ns125la ? "1.0.0" : "carwithin"
         ]
-        if variant.packageName != nil { replyObject["supportFunctionEx"] = 0 }
+        if variant.reportsAndroidClient { replyObject["supportFunctionEx"] = 0 }
         try reply(socket, request, payload: try TailingProtocol.json(replyObject))
         condition.lock()
         self.huid = huid
@@ -619,6 +646,7 @@ final class PxcConnection: @unchecked Sendable {
             condition.lock()
             // Sundiro Honda instruments expect a length reply for every pull, including empty frames.
             pendingFrameRequests = variant.respondsToEveryPull ? pendingFrameRequests + 1 : 1
+            pullRequestsReceived += 1
             condition.broadcast()
             condition.unlock()
         default:
@@ -632,9 +660,21 @@ final class PxcConnection: @unchecked Sendable {
     func waitForH264Request() throws {
         condition.lock()
         defer { condition.unlock() }
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let pullsAtStart = pullRequestsReceived
+        // 仪表正常是按帧拉取（几十毫秒一次），出现整段静默只可能是仪表停了或链路半死。
+        // 保活已在 PxcVideoOutput 里逐帧回包，这里 10 秒等不到拉取就该重连。
         let deadline = Date().addingTimeInterval(10)
         while !closed && failure == nil && pendingFrameRequests == 0 {
-            if !condition.wait(until: deadline) { throw TailingError.timeout("等待仪表逐帧拉取画面") }
+            if !condition.wait(until: deadline) {
+                // 超时时把「最后一帧何时送出、这段时间仪表拉过几次」一起带出来：
+                // 只有这两个数能区分「仪表停止拉取」和「本机线程卡住」。
+                let now = ProcessInfo.processInfo.systemUptime
+                let sinceLastFrame = lastFrameSentAt > 0 ? now - lastFrameSentAt : -1
+                throw TailingError.timeout(String(format:
+                    "等待仪表逐帧拉取画面（等待 %.1f 秒，期间拉取请求 %d 次，最后发送第 %d 帧在 %.1f 秒前）",
+                    now - startedAt, pullRequestsReceived - pullsAtStart, framesSent, sinceLastFrame))
+            }
         }
         try checkLocked()
         pendingFrameRequests -= 1
@@ -652,6 +692,7 @@ final class PxcConnection: @unchecked Sendable {
         condition.lock()
         let count = framesSent + 1
         framesSent = count
+        lastFrameSentAt = ProcessInfo.processInfo.systemUptime
         condition.unlock()
         if count <= 3 {
             let head = accessUnit.prefix(8).map { String(format: "%02x", $0) }.joined(separator: " ")
