@@ -21,10 +21,14 @@ android {
 
     buildTypes {
         release {
-            optimization {
-                enable = false
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+    }
+    packaging {
+        // DL telemetry uses Bouncy Castle secp256k1 ECDH, not the Picnic signature implementation.
+        resources.excludes += "org/bouncycastle/pqc/crypto/picnic/*.bin.properties"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
