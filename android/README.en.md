@@ -6,9 +6,9 @@ CarWithin receives the system CarLife interface on the same Android phone and pr
 
 ## Download and install
 
-The current public version is **1.0.7 (build 3)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife also requires a compatible system car connectivity component. The first version was tested with OPPO Car+. Compatibility with other phones, OS versions, and Car+ versions requires device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.7/CarWithin-Android-1.0.7.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.7)
+The current public version is **1.0.9 (build 4)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife also requires a compatible system car connectivity component. The first version was tested with OPPO Car+. Compatibility with other phones, OS versions, and Car+ versions requires device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.9/CarWithin-Android-1.0.9.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.9)
 
-If you have the public 1.0.0 build, open Settings → About → Check for updates or install this APK over the existing app. Version 1.0.7 checks both standalone Android releases and shared releases with Android update metadata. Download APK opens a browser, and Android prompts you to confirm installation.
+If you have the public 1.0.0 build, open Settings → About → Check for updates or install this APK over the existing app. Version 1.0.9 checks both standalone Android releases and shared releases with Android update metadata. Download APK opens a browser, and Android prompts you to confirm installation.
 
 ## Quick start
 
@@ -17,7 +17,7 @@ If you have the public 1.0.0 build, open Settings → About → Check for update
 3. Return home and tap Start local CarLife. After opening Car+, return to CarWithin to view the interface or enter fullscreen. The app sends video to the connected dashboard and tries to reconnect to the last verified dashboard on a later launch.
 4. If the dashboard stays blank, try the moving test pattern in Current output. Stop CarLife from the home screen when finished.
 
-Settings offers 20, 25, and 30 FPS for local CarLife and the Ninebot 5-inch profile. Actual rates depend on the phone and dashboard. Other profiles use their own presets.
+Settings offers 20, 30, and 60 FPS for local CarLife. Actual rates depend on the phone and dashboard. Other profiles use their own presets.
 
 Under Output settings → Display area, adjust and preview the margins for each dashboard model or restore the defaults.
 
@@ -29,6 +29,12 @@ Under Output settings → Display area, adjust and preview the margins for each 
 4. If returning to the official Ninebot app invalidates the saved key, use Re-pair (P button).
 
 The 4.3-inch profile starts sending video after a valid heartbeat reply for the current session. Projection ends if an established session receives no valid reply for four seconds.
+
+## LAN browser and BMS
+
+Choose LAN browser output and start CarLife. Open the address shown on the home screen from a receiver on the same network. Select Wi-Fi audio in Sound settings to play sound on the receiver.
+
+In Settings → Battery & BMS, scan for a device, configure the battery card, or start recording ride voltage. The new ZEEHO, Shouqu, Kove, and Moto Morini profiles are experimental. New BMS devices still need hardware verification.
 
 ## Compatibility
 
@@ -42,7 +48,7 @@ The 4.3-inch profile starts sending video after a valid heartbeat reply for the 
 
 ## Build from source
 
-To reproduce the public APK, get the source from the `android-v1.0.7` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.0.7/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.7/CarWithin-Android-1.0.7-source.zip)
+To reproduce the public APK, get the source from the `android-v1.0.9` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.0.9/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.9/CarWithin-Android-1.0.9-source.zip)
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug
@@ -50,4 +56,4 @@ To reproduce the public APK, get the source from the `android-v1.0.7` tag and op
 
 Use gradlew.bat on Windows. The Debug APK is under app/build/outputs/apk/debug/. Sign distributable builds with your own release key. Version name and build number are defined in app/build.gradle.kts.
 
-The project is distributed under the repository's [AGPL-3.0](../LICENSE). See the [Android third-party notices](https://github.com/xmz28/CarWithin/blob/android-v1.0.7/android/THIRD_PARTY_NOTICES.md).
+The project is distributed under the repository's [AGPL-3.0](../LICENSE). See the [Android third-party notices](https://github.com/xmz28/CarWithin/blob/android-v1.0.9/android/THIRD_PARTY_NOTICES.md).
