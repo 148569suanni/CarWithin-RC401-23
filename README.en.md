@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/latest)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.8)
 
 CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarPlay directly on your iPhone for navigation and music, or send the display to a head unit, tablet, computer, or another phone on the local network. A receiving browser can send touch input back to CarPlay.
 
@@ -12,8 +12,8 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 
 ### iPhone / iPad
 
-- [Download from GitHub Releases](https://github.com/xmz28/CarWithin/releases/latest). The current version is **1.0.7 (build 19)**.
-- Download `CarWithin-1.0.7-unsigned.ipa` and sign and install it with an IPA sideloading tool using your own signing setup. Follow any iOS prompts for developer trust or Developer Mode.
+- [Download from GitHub Releases](https://github.com/xmz28/CarWithin/releases/tag/v1.0.8). The current version is **1.0.8 (build 20)**.
+- Download `CarWithin-1.0.8-unsigned.ipa` and sign and install it with an IPA sideloading tool using your own signing setup. Follow any iOS prompts for developer trust or Developer Mode.
 - The minimum installation target is iOS/iPadOS 16.0 on arm64; iOS 15 is not supported. Same-device CarPlay, audio, and background behavior still need testing on iOS 16.x hardware. CarWithin uses private iOS interfaces. Compatibility depends on the device, OS version, and signing setup, and OS updates can affect it.
 
 ### Android
@@ -21,6 +21,13 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 [Download the Android 1.0.7 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.7/CarWithin-Android-1.0.7.apk) · [Android release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.7) · [Setup and supported dashboards](android/README.en.md)
 
 The Android app requires Android 8.0 or newer and a compatible system CarLife component for same-phone CarLife. Version 1.0.7 (build 3) adds Ninebot 4.3-inch BLE pairing, automatic navigation startup, and per-dashboard display margins. Pairing, wake-up, and projection were verified on a Redmi K30 5G and one Ninebot 4.3-inch dashboard. [Android 1.0.7 source](https://github.com/xmz28/CarWithin/tree/android-v1.0.7/android)
+
+## What’s new in 1.0.8
+
+- Shouqu 4.3-inch resends static JPEG frames. Experimental 5-inch and 6.2-inch profiles are available. The 6.2-inch profile accepts 1024×512 or 1024×544 as reported by the dashboard. Sustained projection still needs vehicle testing.
+- Reduced frame scheduling delay on Ninebot 4.3-inch, verified on a vehicle.
+- Fixed an early disconnect on dashboards using the ZEEHO AE4i Pro+ preset. Added ZEEHO AE5i Pro, Honda NS150GX (2025), Cyclone RT150E, ten experimental dashboard presets contributed by Leon, and a separate KOVE 450RR Isle of Man II H.264 preset.
+- Renamed the vehicle settings page and updated contributor credits.
 
 ## What’s new in 1.0.7
 
@@ -176,7 +183,9 @@ About → Appreciation & Support lists supporters and development/testing contri
 
 Development and testing contributions: [yiquchangge1](https://github.com/yiquchangge1) (SE+), [武汉 / yuliang-shuji](https://github.com/yuliang-shuji) (AE2 Pro), [Boos4721](https://github.com/Boos4721) (multi-brand BMS, card layouts, Dianling and Xiaoha), [扫毒单位 / SDDW007](https://github.com/SDDW007) (CFMOTO), [ranchen-love](https://github.com/ranchen-love) (CFMOTO 5-inch), [飞扬大大 / F31C-73BD](https://github.com/F31C-73BD) (ZEEHO AE4i Pro+).
 
-[ZaNgVVB](https://github.com/ZaNgVVB) (Ninebot 4.3-inch BLE pairing and auto-wake), [Margele](https://github.com/Margele) (Original Ninebot pairing and navigation auto-start), [chang797](https://github.com/chang797) (Ninebot 4.3-inch heartbeat and disconnect handling), [idkdnsnsjs](https://github.com/idkdnsnsjs) (Custom CarPlay display area), [windinvade](https://github.com/windinvade) (2025/2026 ZXMOTO 500RR experimental profiles), [ajian862813451](https://github.com/ajian862813451) (ANT BMS capacity display and ZEEHO vehicle testing), [yin8086](https://github.com/yin8086) (Honda NS150LA support and vehicle testing), [gan-jibamao](https://github.com/gan-jibamao) (Honda NS125LA iOS support and vehicle testing), [zs1211](https://github.com/zs1211) (Honda NS125LA protocol documentation), [DavidPisces](https://github.com/DavidPisces) (Picture in Picture reopening and recovery), 圖圖🚗📱 (Shouqu instrument adaptation and vehicle testing), Leon (adaptation source code for 10 experimental dashboard presets).
+[ZaNgVVB](https://github.com/ZaNgVVB) (Ninebot 4.3-inch BLE pairing and auto-wake), [Margele](https://github.com/Margele) (Original Ninebot pairing and navigation auto-start), [chang797](https://github.com/chang797) (Ninebot 4.3-inch heartbeat, disconnect handling and low-latency video pacing), [idkdnsnsjs](https://github.com/idkdnsnsjs) (Custom CarPlay display area), [windinvade](https://github.com/windinvade) (2025/2026 ZXMOTO 500RR experimental profiles), [ajian862813451](https://github.com/ajian862813451) (ANT BMS capacity display and ZEEHO vehicle testing), [yin8086](https://github.com/yin8086) (Honda NS150LA support and vehicle testing), [gan-jibamao](https://github.com/gan-jibamao) (Honda NS125LA iOS support and vehicle testing), [zs1211](https://github.com/zs1211) (Honda NS125LA protocol documentation), [DavidPisces](https://github.com/DavidPisces) (Picture in Picture reopening and recovery), 圖圖🚗📱 (Shouqu instrument adaptation and vehicle testing), Leon (adaptation source code for 10 experimental dashboard presets).
+
+[lnuygah](https://github.com/lnuygah) (Honda NS150GX 2025 adaptation and vehicle testing), [CoolTian20](https://github.com/CoolTian20) (Cyclone RT150E portrait preset), [shado1111w](https://github.com/shado1111w) (ZEEHO AE5i Pro 6.2-inch preset), [qwer2y](https://github.com/qwer2y) (KOVE 450RR Isle of Man II H.264 adaptation and vehicle testing), [jm9h5z47tm-dev](https://github.com/jm9h5z47tm-dev) (ZEEHO AE4i Pro+ handshake fix and vehicle testing).
 
 ## Check for updates and install a newer version
 

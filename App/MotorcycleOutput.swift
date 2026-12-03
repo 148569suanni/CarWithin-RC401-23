@@ -100,7 +100,7 @@ final class MotorcycleOutput {
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
             self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
-            self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, log: onLog) : nil
+            self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, log: onLog) : nil
             self.onState = onState
             self.onLog = onLog
             self.requestKeyframe = requestKeyframe
@@ -138,7 +138,7 @@ final class MotorcycleOutput {
                         if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
                         nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(sendFPS)
                         guard active else { break }
-                        if yunmo != nil || shouqu != nil || (erya != nil && !ityH264) {
+                        if yunmo != nil || (shouqu != nil && profile.shouquVideoSize == nil) || (erya != nil && !ityH264) {
                             try yunmo?.waitWritable(); try erya?.waitWritable()
                             let jpeg: Data? = try queue.sync {
                                 guard active, let image = latest else { return nil }
@@ -156,6 +156,7 @@ final class MotorcycleOutput {
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")
                             continue
                         }
+                        if profile.shouquVideoSize != nil { try shouqu?.waitForVideoSlot() }
                         var revision: UInt64?
                         let result = queue.sync { () -> H264EncodedFrame? in
                             guard active, let image = latest else { return nil }
@@ -183,6 +184,7 @@ final class MotorcycleOutput {
                             guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
                             if let erya { try erya.sendH264(recovered.data) }
                             else { try thinker?.send(recovered.data) }
+                            try shouqu?.sendVideo(recovered.data)
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                             continue
@@ -196,6 +198,7 @@ final class MotorcycleOutput {
                         }
                         if let erya { try erya.sendH264(result.data) }
                         else { try thinker?.send(result.data) }
+                        try shouqu?.sendVideo(result.data)
                         first = false
                         report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264", revision: revision)
                     }

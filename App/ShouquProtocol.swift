@@ -12,6 +12,52 @@ enum ShouquProtocol {
             return try TailingProtocol.control(0x70000010, payload: body)
         }
     }
+    static func readSQControl(_ read: (Int) throws -> Data) throws -> TailingProtocol.Control {
+        let header = try read(16)
+        guard header.count == 16 else { throw TailingError.protocolFailure("首驱 SQ 控制头截断") }
+        let length = Int(header.uint32LE(4))
+        guard (16...8192).contains(length) else { throw TailingError.protocolFailure("首驱 SQ 控制帧长度无效") }
+        let payload = try read(length - 16)
+        guard payload.count == length - 16 else { throw TailingError.protocolFailure("首驱 SQ 控制载荷截断") }
+        return .init(command: header.uint32LE(0), identifier: header.uint32LE(12), payload: payload)
+    }
+
+    static func sqControl(_ command: UInt32, identifier: UInt32, payload: Data, endingSession: Bool = false) throws -> Data {
+        guard payload.count <= 8192 - 16 else { throw TailingError.protocolFailure("首驱 SQ 控制帧过长") }
+        let size = UInt32(16 + payload.count)
+        let tag: UInt32
+        let sequence: UInt32
+        switch command {
+        case 0x10011: tag = 0x10516; sequence = 0
+        case 0x10451: tag = 0x104ce; sequence = 0
+        case 0x10001, 0x70000020, 0x10041, 0x20001: tag = command ^ size; sequence = 0
+        case 0x103e1: tag = 0x103e0; sequence = identifier
+        case 0x204c0: tag = 0x204ef; sequence = identifier
+        case 0x20490: tag = 0x204b2; sequence = identifier
+        case 0x20020: tag = 0x2007c; sequence = identifier
+        case 0x20210: tag = 0x2023d; sequence = identifier
+        case 0x201e0: tag = endingSession ? 0x201c6 : 0x201c5; sequence = identifier
+        case 0x200e0: tag = 0x200c0; sequence = identifier
+        default: tag = command ^ size; sequence = identifier
+        }
+        var packet = Data()
+        for field in [command, size, tag, sequence] { packet.appendLE(field) }
+        packet.append(payload)
+        return packet
+    }
+
+    static func sqVideoResponse(_ frame: Data?) throws -> Data {
+        if let frame {
+            guard frame.count > 4, frame.count <= 200 * 1024, frame.starts(with: [0, 0, 0, 1]) else {
+                throw TailingError.protocolFailure("首驱 SQ H.264 访问单元无效或超过 200 KiB")
+            }
+        }
+        var packet = Data()
+        packet.appendLE(UInt32(frame?.count ?? 0))
+        if let frame { packet.append(frame) }
+        return packet
+    }
+
     static func viewHandshake(_ request: Data) throws -> Data {
         // These four bytes are an echoed handshake field, not a proven resolution declaration.
         guard request.count >= 4 else {

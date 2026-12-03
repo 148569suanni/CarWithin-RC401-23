@@ -4,7 +4,7 @@ import Foundation
 enum MotorcycleProfile: String, CaseIterable {
     case cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550
     case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, ns150gx25
-    case zongshenRT150E, kove450RRManIsland2
+    case zongshenRT150E, kove450RRManIsland2, shouqu5, shouqu62
 
     case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
 
@@ -14,7 +14,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .koveInstrument, .kove650, .kove450RR: return .erya
         case .kove800XTravel24: return .kove24
         case .kove450RRManIsland2: return .kove450RRH264
-        case .shouqu: return .shouqu
+        case .shouqu, .shouqu5, .shouqu62: return .shouqu
         case .kove625X, .moriniXCape1200: return .yunmo
         case .kove450Rally, .kove800X, .kove450R: return .thinkerRide
         default: return .easyConn
@@ -26,7 +26,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .zontes368E: "升仕 368E",
             .zontes368G: "升仕 368G", .zontes703RR: "升仕 703RR", .qjSRT550: "钱江 SRT550",
             .kove625X: "凯越 625X", .moriniXCape1200: "摩托莫里尼 X-Cape 1200",
-            .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱 480×208", .koveInstrument: "凯越仪表",
+            .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱4.3寸", .shouqu5: "首驱5寸", .shouqu62: "首驱6.2寸", .koveInstrument: "凯越仪表",
             .ns150la: "新大洲本田 NS150LA",
             .sundiroNS125LA: "本田 NS125LA 5 寸",
             .ns150gx25: "NS150GX（25 款）",
@@ -40,14 +40,26 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var menuTitle: String { self == .shouqu || self == .kove625X || self == .ns150gx25 ? title : title + CWL("（实验）") }
     var width: Int {
+        if let shouquVideoSize { return shouquVideoSize.width }
         switch self { case .kove800XEasyConn: return 448; case .kove800XTravel24: return 600; case .vogeSR150C: return 480; case .kove450RR, .kove450RRManIsland2: return 640; case .sundiroNS125LA, .qjSaisai600RS, .cfmoto500SR, .kove450RRHighPerf: return 800; case .zongshenRT150E: return 480; case .shouqu: return 960; case .kove625X, .koveInstrument: return 640; case .moriniXCape1200: return 1024
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
     }
     var height: Int {
+        if let shouquVideoSize { return shouquVideoSize.height }
         switch self { case .cfmoto500SR: return 386; case .kove800XEasyConn: return 832; case .kove800XTravel24: return 1024; case .vogeSR150C: return 800; case .kove450RR, .kove450RRManIsland2: return 352; case .kove650, .kove450R: return 640; case .sundiroNS125LA, .qjSaisai600RS, .kove450RRHighPerf: return 480; case .zongshenRT150E: return 720; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
         case .kove450Rally: return 640; case .kove800X: return 1024; case .ns150la: return 768; case .ns150gx25: return 700; default: return 720 }
     }
-    var fps: Int { transport == .shouqu ? 5 : (transport == .yunmo || transport == .erya) ? 10 : 30 }
+    var shouquVideoSize: (width: Int, height: Int)? {
+        switch self {
+        case .shouqu5: return (800, 432)
+        case .shouqu62: return (1024, 512)
+        default: return nil
+        }
+    }
+    var fps: Int {
+        if transport == .shouqu { return shouquVideoSize == nil ? 5 : 20 }
+        return transport == .yunmo || transport == .erya ? 10 : 30
+    }
     /// 本田车机固定把自己放在 P2P 网关位。
     var defaultAddress: String {
         if self == .sundiroNS125LA || self == .kove450RRManIsland2 { return "192.168.13.1" }
@@ -57,6 +69,7 @@ enum MotorcycleProfile: String, CaseIterable {
     var usesEryaPorts: Bool { transport == .erya || transport == .kove450RRH264 }
     var byteCatBLE: Bool { self == .kove450Rally }
     var detail: String {
+        if shouquVideoSize != nil { return CWL("H.264 · 跟随仪表尺寸") }
         if self == .kove650 { return "ITY · H.264 · 1280×640 · 25 FPS" }
         switch transport {
         case .kove450RRH264: return CWL("640×352 · H.264 · 目标 30 FPS · 原厂仪表")

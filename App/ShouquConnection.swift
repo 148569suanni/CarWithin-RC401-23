@@ -1,10 +1,11 @@
 import Foundation
 
-/// Separate CarBit/PXC JPEG session. Existing ZEEHO/CFMOTO state machines are untouched.
+/// 首驱 JPEG 和 SQ H.264 共用连接管理，各自处理握手和视频帧。
 final class ShouquConnection: @unchecked Sendable {
     private let condition = NSCondition()
     private let local: String, target: String
     private let ports: ShouquPorts
+    private let videoSize: (width: Int, height: Int)?
     private let identityProvider: () throws -> TailingIdentity
     private let log: (String) -> Void
     private var resources: [TailingSocket] = []
@@ -16,13 +17,15 @@ final class ShouquConnection: @unchecked Sendable {
     private var confirmed = false, viewReady = false, imageReady = false, configReady = false
     private var sequence: UInt32 = 0
     private var pending: Data?, lastFrame: Data?
+    private var lastJPEGWrite: TimeInterval?
+    private var negotiatedSize: (width: Int, height: Int)?
     private var polls = 0, sent = 0
     private var ping: DispatchSourceTimer?
 
-    init(local: String, target: String, ports: ShouquPorts = ShouquPorts(),
+    init(local: String, target: String, videoSize: (width: Int, height: Int)? = nil, ports: ShouquPorts = ShouquPorts(),
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          log: @escaping (String) -> Void) {
-        self.local = local; self.target = target; self.ports = ports
+        self.local = local; self.target = target; self.videoSize = videoSize; self.ports = ports
         self.identityProvider = identityProvider; self.log = log
     }
     private func tracked(_ socket: TailingSocket) throws -> TailingSocket {
@@ -43,7 +46,7 @@ final class ShouquConnection: @unchecked Sendable {
             defer { release(probe) }
             try probe.connect(localIP: local, remoteIP: target, port: ports.hello, timeout: 4)
             try probe.write(ShouquProtocol.hello)
-            let reply = try TailingProtocol.readControl { try probe.readExactly($0, timeout: 4) }
+            let reply = try readControl(probe, timeout: 4)
             guard reply.command == 0x70000011,
                   (try TailingProtocol.object(reply.payload)["status"] as? Bool) == true else {
                 throw TailingError.protocolFailure(CWL("首驱仪表未接受 hello，请确认热点和投屏页面。"))
@@ -59,7 +62,7 @@ final class ShouquConnection: @unchecked Sendable {
                 }
             }
             try checkLocked()
-            return (ShouquProtocol.width, ShouquProtocol.height)
+            return negotiatedSize ?? (ShouquProtocol.width, ShouquProtocol.height)
         } catch { close(); throw error }
     }
     private func accept(_ listener: TailingSocket, port: UInt16) {
@@ -78,7 +81,7 @@ final class ShouquConnection: @unchecked Sendable {
                         else { try image(socket) }
                     } catch {
                         condition.lock(); let critical = port != ports.control || session === socket; condition.unlock()
-                        if critical { fail(error) }
+                        if critical { fail(TailingError.channel("首驱 TCP\(port)", error)) }
                         else { log("首驱辅助控制连接结束：\(error.localizedDescription)；等待其他控制连接") }
                     }
                     release(socket)
@@ -93,14 +96,28 @@ final class ShouquConnection: @unchecked Sendable {
     private func nextSequence() -> UInt32 {
         condition.lock(); defer { condition.unlock() }; sequence &+= 1; return sequence
     }
+    private func readControl(_ socket: TailingSocket, timeout: TimeInterval, allowIdle: Bool = false) throws -> TailingProtocol.Control {
+        var header = true
+        let read: (Int) throws -> Data = { count in
+            defer { header = false }
+            return try socket.readExactly(count, timeout: timeout, waitForFirstByte: header && allowIdle)
+        }
+        return try videoSize == nil ? TailingProtocol.readControl(read) : ShouquProtocol.readSQControl(read)
+    }
+
     private func send(_ socket: TailingSocket, _ command: UInt32, _ object: [String: Any]? = nil, seq: UInt32? = nil) throws {
         let data = try object.map(TailingProtocol.json) ?? Data()
-        try socket.write(TailingProtocol.control(command, identifier: seq ?? nextSequence(), payload: data))
+        let sequence = seq ?? nextSequence()
+        if videoSize != nil {
+            try socket.write(ShouquProtocol.sqControl(command, identifier: sequence, payload: data))
+        } else {
+            try socket.write(TailingProtocol.control(command, identifier: sequence, payload: data))
+        }
     }
     private func control(_ socket: TailingSocket) throws {
         var capsSent = false
         while true {
-            let request = try TailingProtocol.readControl { try socket.readExactly($0, timeout: 15) }
+            let request = try readControl(socket, timeout: 15, allowIdle: videoSize != nil)
             switch request.command {
             case 0x10000, 0x10040, 0x70000000:
                 try send(socket, request.command &+ 1, seq: request.identifier)
@@ -129,6 +146,9 @@ final class ShouquConnection: @unchecked Sendable {
                     try send(socket, 0x10011, caps, seq: request.identifier)
                     log("首驱手机能力已发送（本机RSA身份；兼容性待实车确认）")
                 }
+            case 0x103e0 where videoSize != nil:
+                try send(socket, 0x103e1, seq: request.identifier)
+                log("首驱 SQ：SN 校验已应答")
             case 0x10450:
                 let now = Date(), ms = Int64(Date().timeIntervalSince1970 * 1000)
                 let format = DateFormatter(); format.locale = Locale(identifier:"en_US_POSIX")
@@ -138,7 +158,7 @@ final class ShouquConnection: @unchecked Sendable {
                 try send(socket, 0x20001, seq:request.identifier)
                 condition.lock()
                 let duplicate = session != nil
-                if !duplicate { session = socket; lastFrame = nil; pending = nil; condition.broadcast() }
+                if !duplicate { session = socket; lastFrame = nil; lastJPEGWrite = nil; pending = nil; condition.broadcast() }
                 condition.unlock()
                 if !duplicate { initializeSession(socket) }
             case 0x80000010, 0x70000001: break
@@ -178,6 +198,27 @@ final class ShouquConnection: @unchecked Sendable {
             switch request.command {
             case 0x10:
                 let payload = try ShouquProtocol.viewHandshake(request.payload)
+                if let size = videoSize {
+                    let width = Int(request.payload.uint16LE(0)), height = Int(request.payload.uint16LE(2))
+                    let matchesPreset = width == size.width && height == size.height
+                    let alternate62 = size.width == 1024 && size.height == 512 && width == 1024 && height == 544
+                    guard matchesPreset || alternate62 else {
+                        throw TailingError.protocolFailure("首驱 SQ 上报 \(width)×\(height)，当前预设为 \(size.width)×\(size.height)")
+                    }
+                    try socket.write(TailingProtocol.auxiliary(0x11, token: 0, payload: payload))
+                    condition.lock()
+                    if let previous = negotiatedSize, previous.width != width || previous.height != height {
+                        condition.unlock()
+                        throw TailingError.protocolFailure("首驱 SQ 投屏期间仪表尺寸改变")
+                    }
+                    negotiatedSize = (width, height)
+                    viewReady = true
+                    condition.broadcast()
+                    condition.unlock()
+                    accepted = true
+                    log("首驱 SQ：仪表尺寸 \(width)×\(height) 已确认")
+                    continue
+                }
                 condition.lock()
                 let deadline = Date().addingTimeInterval(4)
                 while !closed && error == nil && huid == nil { if !condition.wait(until: deadline) { break } }
@@ -193,12 +234,16 @@ final class ShouquConnection: @unchecked Sendable {
                 log("首驱10711：0x0010 → 0x0011，身份握手完成（前4字节已原样回显，视区待单独确认）")
             case 0x60:
                 guard accepted else { throw TailingError.protocolFailure(CWL("首驱视区配置早于身份握手。")) }
-                try ShouquProtocol.validateViewArea(request.payload)
-                try socket.write(TailingProtocol.auxiliary(0x61,token:request.token,payload:ShouquProtocol.viewAccepted()))
+                if videoSize == nil {
+                    try ShouquProtocol.validateViewArea(request.payload)
+                } else {
+                    _ = try TailingProtocol.object(request.payload)
+                }
+                try socket.write(TailingProtocol.auxiliary(0x61,token:videoSize == nil ? request.token : 0,payload:ShouquProtocol.viewAccepted()))
                 condition.lock(); configReady = true; condition.broadcast(); condition.unlock()
-                log("首驱10711：视区已确认，等待JPEG轮询")
+                log("首驱10711：视区已确认，等待 \(videoSize == nil ? "JPEG" : "H.264") 轮询")
             case 0x40, 0x70:
-                try socket.write(TailingProtocol.auxiliary(request.command &+ 1,token:request.token))
+                try socket.write(TailingProtocol.auxiliary(request.command &+ 1,token:videoSize == nil ? request.token : 0))
             default: log(String(format:"首驱10711未处理命令0x%04x（%d字节）",request.command,request.payload.count))
             }
         }
@@ -208,12 +253,26 @@ final class ShouquConnection: @unchecked Sendable {
             let request = try TailingProtocol.readAuxiliary { try socket.readExactly($0,timeout:15) }
             guard request.command == 0x72, request.payload.isEmpty else { throw TailingError.protocolFailure(CWL("首驱图像轮询报文不正确。")) }
             condition.lock()
-            let frame = viewReady && configReady && session != nil ? pending : nil
-            if frame != nil { pending = nil; sent += 1 }; polls += 1
+            let now = ProcessInfo.processInfo.systemUptime
+            var frame: Data?
+            if viewReady && configReady && session != nil {
+                frame = pending
+                if frame == nil, videoSize == nil, let lastJPEGWrite, now - lastJPEGWrite >= 1 {
+                    frame = lastFrame
+                }
+                if frame != nil {
+                    pending = nil
+                    if videoSize == nil { lastJPEGWrite = now }
+                    sent += 1
+                    condition.broadcast()
+                }
+            }
+            polls += 1
             let report = polls == 1 || polls % 125 == 0; let count = polls, sentCount = sent
             condition.unlock()
-            try socket.write(ShouquProtocol.imageResponse(frame))
-            if report { log("首驱JPEG：轮询\(count)，发送\(sentCount)，最新帧\(frame?.count ?? 0)字节") }
+            let reply = try videoSize == nil ? ShouquProtocol.imageResponse(frame) : ShouquProtocol.sqVideoResponse(frame)
+            try socket.write(reply)
+            if report { log("首驱 \(videoSize == nil ? "JPEG" : "H.264")：轮询\(count)，发送\(sentCount)，最新帧\(frame?.count ?? 0)字节") }
         }
     }
     func send(_ jpeg: Data) throws {
@@ -221,6 +280,21 @@ final class ShouquConnection: @unchecked Sendable {
         condition.lock(); defer { condition.unlock() }; try checkLocked()
         if lastFrame != jpeg { pending = jpeg; lastFrame = jpeg }
     }
+    func waitForVideoSlot() throws {
+        condition.lock(); defer { condition.unlock() }
+        let deadline = Date().addingTimeInterval(5)
+        while pending != nil && !closed && error == nil {
+            if !condition.wait(until: deadline) { throw TailingError.timeout("等待首驱 SQ 仪表拉帧") }
+        }
+        try checkLocked()
+    }
+
+    func sendVideo(_ frame: Data) throws {
+        _ = try ShouquProtocol.sqVideoResponse(frame)
+        condition.lock(); defer { condition.unlock() }; try checkLocked()
+        pending = frame
+    }
+
     func checkHealth() throws { condition.lock(); defer { condition.unlock() }; try checkLocked() }
     private func checkLocked() throws { if closed { throw TailingError.closed }; if let error { throw error } }
     private func fail(_ error: Error) {
@@ -231,8 +305,12 @@ final class ShouquConnection: @unchecked Sendable {
         closed = true; let sockets = resources; resources.removeAll(); let timer = ping; ping = nil
         let activeSession = session; session = nil; pending = nil; lastFrame = nil; condition.broadcast(); condition.unlock()
         timer?.cancel()
-        if let activeSession, let packet = try? TailingProtocol.control(0x201e0,payload:Data("{\"status\":false}".utf8)) {
-            try? activeSession.write(packet,timeout:0.15)
+        if let activeSession {
+            let payload = Data("{\"status\":false}".utf8)
+            let packet = try? videoSize == nil
+                ? TailingProtocol.control(0x201e0, payload: payload)
+                : ShouquProtocol.sqControl(0x201e0, identifier: nextSequence(), payload: payload, endingSession: true)
+            if let packet { try? activeSession.write(packet, timeout: 0.15) }
         }
         sockets.forEach { $0.close() }
     }
