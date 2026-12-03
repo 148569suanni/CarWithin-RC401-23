@@ -220,10 +220,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var instrumentAutoStartGeneration = UUID()
 
     /// 春风 5 寸 / 6.2 寸共用地址与端口，只有画面规格不同。
-    private var cfmotoProfile: CfmotoProfile? {
+    private var cfmotoProfile: PxcProfile? {
         switch outputMode {
-        case .cfmoto5: return .fiveInch
-        case .cfmoto62: return .sixInch
+        case .cfmoto5: return CfmotoPresets.fiveInch
+        case .cfmoto62: return CfmotoPresets.sixInch
         default: return nil
         }
     }
@@ -324,8 +324,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case kove650, qjSaisai450, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
         case kove450RRManIsland2 = 45
         case shouqu5 = 47, shouqu62 = 48
+        // 显式写出编号，避免隐式顺延与已持久化在 UserDefaults 里的旧编号撞车。
+        case ufr150vvl = 49
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zxmoto25, .zxmoto26, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2]
+        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .ufr150vvl, .zxmoto25, .zxmoto26, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -408,6 +410,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .kove450R: return .kove450R
             case .kove450RR: return .kove450RR
             case .kove450RRHighPerf: return .kove450RRHighPerf
+            case .ufr150vvl: return .ufr150vvl
             default: return nil
             }
         }
@@ -447,7 +450,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     /// 仪表自己出画面时，本机预览只是额外负担：离开 App 后暂停解码，也不再开画中画。
     private var pausesLocalPreviewWhenInactive: Bool { outputMode == .zeehoSEPlus || outputMode == .zeehoAE4i || outputMode == .zeehoAE5i }
-    /// NS125LA 实车上，关闭音频能力时 iPhone 没有请求视频流。
+    /// NS125LA 实车上，关闭音频能力时 iPhone 没有请求视频流；UFR 沿用 NS150GX 的做法，
+    /// 不强制开音频——GX 档在 1.1.9 上就是 audioEnabled=false 跑通的，导航声由 iPhone 自己出，
+    /// 这样 CarPlay 不协商 100/101/102，也就不会和 AVAudioSession 抢路由。
     private var audioRequiredForInstrument: Bool { outputMode == .sundiroNS125LA || outputMode == .zongshenRT150E }
     private let carLifeAddressField = UITextField()
     private let carLifeStatus = StatusLabel()
@@ -2421,6 +2426,7 @@ extension ReceiverViewController {
             (CWL("首驱"), [.shouqu, .shouqu5, .shouqu62]),
             (CWL("本田"), [.ns150la, .sundiroNS125LA, .ns150gx25]),
             (CWL("赛科龙"), [.zongshenRT150E]),
+            (CWL("豪爵"), [.ufr150vvl]),
             (CWL("张雪"), [.zxmoto25, .zxmoto26]),
             (CWL("贝纳利"), [.benelliTRK]), (CWL("无极"), [.vogeDS800X, .vogeSR150C]),
             (CWL("升仕"), [.zontes368E, .zontes368G, .zontes703RR]),

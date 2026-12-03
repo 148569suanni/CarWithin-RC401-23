@@ -4,7 +4,7 @@ import Foundation
 enum MotorcycleProfile: String, CaseIterable {
     case cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550
     case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, ns150gx25
-    case zongshenRT150E, kove450RRManIsland2, shouqu5, shouqu62
+    case zongshenRT150E, kove450RRManIsland2, shouqu5, shouqu62, ufr150vvl
 
     case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
 
@@ -35,19 +35,20 @@ enum MotorcycleProfile: String, CaseIterable {
             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
             .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
             .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
-            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ"]
+            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ",
+            .ufr150vvl: "豪爵 UFR150 VVL"]
         return CWL(names[self]!)
     }
     var menuTitle: String { self == .shouqu || self == .kove625X || self == .ns150gx25 ? title : title + CWL("（实验）") }
     var width: Int {
         if let shouquVideoSize { return shouquVideoSize.width }
         switch self { case .kove800XEasyConn: return 448; case .kove800XTravel24: return 600; case .vogeSR150C: return 480; case .kove450RR, .kove450RRManIsland2: return 640; case .sundiroNS125LA, .qjSaisai600RS, .cfmoto500SR, .kove450RRHighPerf: return 800; case .zongshenRT150E: return 480; case .shouqu: return 960; case .kove625X, .koveInstrument: return 640; case .moriniXCape1200: return 1024
-        case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
+        case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; case .ufr150vvl: return 800; default: return 1280 }
     }
     var height: Int {
         if let shouquVideoSize { return shouquVideoSize.height }
         switch self { case .cfmoto500SR: return 386; case .kove800XEasyConn: return 832; case .kove800XTravel24: return 1024; case .vogeSR150C: return 800; case .kove450RR, .kove450RRManIsland2: return 352; case .kove650, .kove450R: return 640; case .sundiroNS125LA, .qjSaisai600RS, .kove450RRHighPerf: return 480; case .zongshenRT150E: return 720; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
-        case .kove450Rally: return 640; case .kove800X: return 1024; case .ns150la: return 768; case .ns150gx25: return 700; default: return 720 }
+        case .kove450Rally: return 640; case .kove800X: return 1024; case .ns150la: return 768; case .ns150gx25: return 700; case .ufr150vvl: return 384; default: return 720 }
     }
     var shouquVideoSize: (width: Int, height: Int)? {
         switch self {
@@ -107,6 +108,9 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .zongshenRT150E {
             text += "\n" + CWL("赛科龙 RT150E（宗申 RT1E 5 寸 TFT）：加入仪表热点 ZS_xxxx，仪表停在二维码互联页约 10 秒，强杀赛科龙 App 后启动。画面按仪表上报的 480×720@24 竖屏输出。")
         }
+        if self == .ufr150vvl {
+            text += "\n" + CWL("豪爵 UFR150 VVL 为 5 寸 TFT，画面 800×384@30，使用与本大洲本田 NS150GX 相同的 EasyConn/PXC 方案。先在系统「设置 → WLAN」加入仪表热点，打开仪表上的手机互联/投屏页面，再在这里启动 CarPlay。声音走 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。")
+        }
         if transport == .kove24 { text += "\n" + CWL("打开仪表互联页面并加入仪表 Wi-Fi，启动后会自动搜索仪表蓝牙。") }
         if transport == .thinkerRide { text += "\n" + CWL("先扫描并选择自己的仪表蓝牙。连接会执行配对和投屏启停，请按仪表提示确认。") }
         if self == .kove450Rally || self == .kove450R { text += "\n" + CWL("连接过程中，在仪表上长按向上键开启投屏。") }
@@ -114,7 +118,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .zontes368G || self == .zontes703RR || self == .kove800X { text += "\n" + CWL("上游仍有部分功能或车型兼容性未确认，车把控制尚未接入。") }
         return text
     }
-    var pxcProfile: CfmotoProfile {
+    var pxcProfile: PxcProfile {
         if self == .zongshenRT150E {
             return .init(width: 480, height: 720, fps: 24, bitrate: 4_194_304,
                          label: title, discoversEasyConn: true, pxcVariant: .ns125la,
@@ -124,6 +128,15 @@ enum MotorcycleProfile: String, CaseIterable {
             // 实车：800×480，wantFps=0，按 24 FPS 编；bitRate 请求 4 194 304。
             return .init(width: 800, height: 480, fps: 24, bitrate: 4_194_304,
                          label: title, discoversEasyConn: true, pxcVariant: .ns125la)
+        }
+        if self == .ufr150vvl {
+            // 实车：5 寸 800×384 @30，configCapture 报 4 Mbit/s；官方 App 包名
+            // com.steelmate.hjcnmoto；SN 校验后需对未知偶数命令回空确认。
+            // 帧调度用「来一个拉取立刻回一帧、没帧回空包」，车型仍是独立的 .ufr150。
+            return .init(width: 800, height: 384, fps: 30, bitrate: 4_194_304,
+                         label: title, discoversEasyConn: true, pxcVariant: .ufr150,
+                         packageOverride: "com.steelmate.hjcnmoto",
+                         acksUnknownCommands: true)
         }
         switch self {
         case .kove800XEasyConn:

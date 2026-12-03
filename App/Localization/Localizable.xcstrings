@@ -23885,6 +23885,40 @@
           }
         }
       }
+     },
+    "豪爵 UFR150 VVL": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haojue UFR150 VVL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "豪爵 UFR150 VVL"
+          }
+        }
+      }
+    },
+    "豪爵 UFR150 VVL 为 5 寸 TFT，画面 800×384@30，使用与本大洲本田 NS150GX 相同的 EasyConn/PXC 方案。先在系统「设置 → WLAN」加入仪表热点，打开仪表上的手机互联/投屏页面，再在这里启动 CarPlay。声音走 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Haojue UFR150 VVL has a 5-inch TFT at 800×384@30 and uses the same EasyConn/PXC stack as the Sundiro Honda NS150GX. Join the instrument hotspot in Settings → WLAN, open the phone-link screen on the instrument, then start CarPlay here. Audio stays on the iPhone or Bluetooth; operate CarPlay on the iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "豪爵 UFR150 VVL 为 5 寸 TFT，画面 800×384@30，使用与本大洲本田 NS150GX 相同的 EasyConn/PXC 方案。先在系统「设置 → WLAN」加入仪表热点，打开仪表上的手机互联/投屏页面，再在这里启动 CarPlay。声音走 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
