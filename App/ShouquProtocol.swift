@@ -5,6 +5,7 @@ import Foundation
 enum ShouquProtocol {
     static let width = 480, height = 208
     static let maximumJPEGBytes = 40 * 1024
+    static let maximumSQVideoBytes = 200 * 1024
     static let package = "com.skymotor.wujie" // Instrument client protocol identifier.
     static var hello: Data {
         get throws {
@@ -48,7 +49,7 @@ enum ShouquProtocol {
 
     static func sqVideoResponse(_ frame: Data?) throws -> Data {
         if let frame {
-            guard frame.count > 4, frame.count <= 200 * 1024, frame.starts(with: [0, 0, 0, 1]) else {
+            guard frame.count > 4, frame.count <= maximumSQVideoBytes, frame.starts(with: [0, 0, 0, 1]) else {
                 throw TailingError.protocolFailure("首驱 SQ H.264 访问单元无效或超过 200 KiB")
             }
         }
