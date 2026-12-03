@@ -91,7 +91,7 @@ final class MotorcycleOutput {
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
             self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
-            self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, log: onLog) : nil
+            self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, jpeg5: profile == .shouqu5JPEG, pushVideo: profile == .shouqu62, log: onLog) : nil
             self.onState = onState
             self.onLog = onLog
             self.requestKeyframe = requestKeyframe
@@ -144,7 +144,7 @@ final class MotorcycleOutput {
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")
                             continue
                         }
-                        if profile.shouquVideoSize != nil { try shouqu?.waitForVideoSlot() }
+                        if profile == .shouqu5 { try shouqu?.waitForVideoSlot() }
                         var revision: UInt64?
                         let result = queue.sync { () -> H264EncodedFrame? in
                             guard active, let image = latest else { return nil }
