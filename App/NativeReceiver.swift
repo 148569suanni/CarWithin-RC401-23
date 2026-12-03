@@ -184,6 +184,7 @@ final class NativeReceiver {
                         sourceSize: InstrumentFrameSize(width: configuration.width, height: configuration.height), phone: phone,
                         onState: { [weak self] in self?.onZeehoState?($0) },
                         onLog: { [weak self] in self?.log($0) },
+                        onInput: { [weak self] in self?.handleZeehoInput($0) },
                         requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: CWL("极核解码恢复")) })
                 }
             }
@@ -412,6 +413,105 @@ final class NativeReceiver {
             self.activeMedia?.touch(contacts)
         }
     }
+    /// 极核仪表把件按键（控制通道 0x10350）与触摸（辅助通道 0x20）：转成 CarPlay HID。
+    private var zeehoLastButton: (code: Int, at: Date)?
+    func handleZeehoInput(_ event: ZeehoInputEvent) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            switch event {
+            case let .button(code, type):
+                if type == ZeehoKeyEventType.up {
+                    self.cancelZeehoHold()
+                    self.stopZeehoRepeat()
+                    self.zeehoLongPressConsumed = nil
+                    return
+                }
+                if type == ZeehoKeyEventType.down,
+                   let control = ZeehoButtonMapping.repeatable(for: code) {
+                    // 不等车机的 LONG_PRESS 帧：按下后 400 ms 未抬起即视为按住。
+                    self.scheduleZeehoHold(code: code, control: control)
+                    return
+                }
+                if type == ZeehoKeyEventType.longPress {
+                    // ▲/▼ 按住 = 连续滚动；其余长按只触发一次，直到抬起。
+                    if let control = ZeehoButtonMapping.repeatable(for: code) {
+                        self.startZeehoRepeat(code: code, control: control)
+                        return
+                    }
+                    guard self.zeehoLongPressConsumed != code else { return }
+                    self.zeehoLongPressConsumed = code
+                }
+                guard ZeehoKeyEventType.isActionable(type) else { return }
+                guard let control = ZeehoButtonMapping.control(for: code, type: type) else {
+                    self.log(String(format: CWL("极核按键 %@（事件 %@）暂无对应的 CarPlay 动作"),
+                                    ZeehoButtonCode.name(code), ZeehoKeyEventType.name(type)))
+                    return
+                }
+                let now = Date()
+                if type != ZeehoKeyEventType.longPress,
+                   let last = self.zeehoLastButton, last.code == code,
+                   now.timeIntervalSince(last.at) < 0.25 { return }
+                self.zeehoLastButton = (code, now)
+                self.stopZeehoRepeat()
+                self.log(String(format: CWL("极核按键 %@ → CarPlay「%@」"),
+                                ZeehoButtonCode.name(code), control.title))
+                self.press(control)
+            case let .touch(x, y, slot, down):
+                guard let size = self.displaySize else { return }
+                let point = TouchPoint(id: 1000 + slot,
+                    x: Double(x) / Double(max(size.width, 1)),
+                    y: Double(y) / Double(max(size.height, 1)))
+                self.touches(source: "zeeho", down ? [point] : [])
+            }
+        }
+    }
+
+    /// 按住 ▲/▼ 的连续滚动：车机只在按住时每约 3 秒补一个 `LONG_PRESS` 帧，
+    /// 跟它走会一顿一顿；这里自己按固定节奏发，抬手（`UP`）即停。
+    private var zeehoHoldWork: DispatchWorkItem?
+    private var zeehoRepeatTimer: DispatchSourceTimer?
+    private var zeehoRepeatCode: Int?
+    private var zeehoLongPressConsumed: Int?
+
+    private func scheduleZeehoHold(code: Int, control: CarPlayControl) {
+        cancelZeehoHold()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.zeehoHoldWork = nil
+            self.startZeehoRepeat(code: code, control: control)
+        }
+        zeehoHoldWork = work
+        queue.asyncAfter(deadline: .now() + .milliseconds(400), execute: work)
+    }
+
+    private func cancelZeehoHold() {
+        zeehoHoldWork?.cancel()
+        zeehoHoldWork = nil
+    }
+
+    private func startZeehoRepeat(code: Int, control: CarPlayControl) {
+        if zeehoRepeatCode == code, zeehoRepeatTimer != nil { return }
+        stopZeehoRepeat()
+        zeehoRepeatCode = code
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + .milliseconds(350), repeating: .milliseconds(180))
+        timer.setEventHandler { [weak self] in
+            guard let self, self.zeehoRepeatCode == code else { return }
+            self.press(control)
+        }
+        timer.resume()
+        zeehoRepeatTimer = timer
+        log(String(format: CWL("极核按键 %@ 按住 → 连续「%@」"),
+                   ZeehoButtonCode.name(code), control.title))
+    }
+
+    private func stopZeehoRepeat() {
+        guard zeehoRepeatTimer != nil else { return }
+        zeehoRepeatTimer?.cancel()
+        zeehoRepeatTimer = nil
+        zeehoRepeatCode = nil
+    }
+
     func press(_ control: CarPlayControl) {
         queue.async { [weak self] in
             guard let self, let media = self.activeMedia else { self?.log(CWL("CarPlay 尚未连接，无法发送「{1}」", [String(describing: control.title)])); return }
