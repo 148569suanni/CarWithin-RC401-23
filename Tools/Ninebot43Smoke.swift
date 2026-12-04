@@ -241,6 +241,92 @@ struct Ninebot43Smoke {
         print("PASS: 4.3-inch waits for BLE; 5-inch rebinds after address loss and reconnects on the same address")
     }
 
+    private static func testSevenInchReconnect(localAddress: String, frame: H264EncodedFrame) throws {
+        let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
+        let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
+        let wifi = SimulatedWiFiAddress()
+        wifi.current = localAddress
+        let navigation = DispatchSemaphore(value: 0)
+        let recovery = DispatchSemaphore(value: 0)
+        let disconnected = DispatchSemaphore(value: 0)
+        let videoTimedOut = DispatchSemaphore(value: 0)
+        let output = NinebotOutput()
+        defer { output.stop() }
+        output.start(localAddress: localAddress, targetAddress: "127.0.0.1", mode: .sevenInch,
+                     onState: { _ in }, onLog: { message in
+                         if message.contains("UDP 暂停") {
+                             disconnected.signal()
+                             if message.contains("KCP") { videoTimedOut.signal() }
+                         }
+                     },
+                     requestKeyframe: {}, currentWiFiAddress: { wifi.current }, waitsForNavigationAfterLoss: true,
+                     requestNavigation: { navigation.signal() }, onTransportRecovered: { _ in recovery.signal() })
+        output.append(frame.data, codec: .h264, keyframe: true)
+
+        func reply(_ heartbeat: Data, conversation: UInt8) throws {
+            var response = acknowledgement(for: heartbeat)
+            response[3] = 5
+            response.append(contentsOf: [conversation, 0, 0, 0])
+            try control.reply(response)
+        }
+
+        func expectKeyframe(_ conversation: UInt8) throws {
+            let deadline = ProcessInfo.processInfo.systemUptime + 2
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                guard try video.hasDatagram(timeoutMilliseconds: 100) else { continue }
+                let data = try video.receive()
+                // KCP PUSH header (24 bytes), then the first private RTP fragment of an IDR.
+                if data.count > 44, data.prefix(4).elementsEqual([conversation, 0, 0, 0]),
+                   data[4] == 81, data[24] == 0x90, data[41] & 0x13 == 0x11 { return }
+            }
+            throw Failure("No independently decodable frame on 7-inch conversation \(conversation)")
+        }
+
+        try reply(control.receive(timeoutMilliseconds: 2_000), conversation: 11)
+        try expectKeyframe(11)
+        let delayed = try control.receive(timeoutMilliseconds: 2_000)
+        let current = try control.receive(timeoutMilliseconds: 2_000)
+        try reply(current, conversation: 22)
+        try reply(delayed, conversation: 11)
+        try require(recovery.wait(timeout: .now() + 2) == .success, "Lost the new 7-inch conversation")
+        try expectKeyframe(22)
+        try require(recovery.wait(timeout: .now() + 0.1) == .timedOut, "An older reply restored the old conversation")
+
+        wifi.current = nil
+        try require(disconnected.wait(timeout: .now() + 2) == .success, "7-inch output kept the old Wi-Fi socket")
+        while try control.hasDatagram(timeoutMilliseconds: 0) { _ = try control.receive() }
+        while try video.hasDatagram(timeoutMilliseconds: 0) { _ = try video.receive() }
+        wifi.current = localAddress
+        let rejoined = try control.receive(timeoutMilliseconds: 5_000)
+        try require(navigation.wait(timeout: .now() + 1) == .success, "Missing paired navigation request after rejoin")
+        try reply(current, conversation: 11)
+        let prematureVideo = try video.hasDatagram(timeoutMilliseconds: 150)
+        try require(!prematureVideo, "7-inch output reused a reply from before the rejoin")
+        try reply(rejoined, conversation: 22)
+        try require(recovery.wait(timeout: .now() + 2) == .success, "No recovery when the dashboard reused its conversation ID")
+        try expectKeyframe(22)
+
+        // Keep control healthy while the instrument stops acknowledging the video channel.
+        let ackDeadline = ProcessInfo.processInfo.systemUptime + 12
+        while videoTimedOut.wait(timeout: .now()) == .timedOut {
+            try require(ProcessInfo.processInfo.systemUptime < ackDeadline, "7-inch video ACK timeout never triggered recovery")
+            if try control.hasDatagram(timeoutMilliseconds: 100) {
+                try reply(control.receive(), conversation: 22)
+            }
+        }
+        try reply(control.receive(timeoutMilliseconds: 5_000), conversation: 33)
+        try require(recovery.wait(timeout: .now() + 2) == .success, "No recovery after 7-inch video ACK timeout")
+        try expectKeyframe(33)
+
+        output.stop()
+        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        while true {
+            try require(ProcessInfo.processInfo.systemUptime < deadline, "7-inch stop did not send a goodbye")
+            if try control.hasDatagram(timeoutMilliseconds: 100), try control.receive() == NinebotH264Packetizer.bye { break }
+        }
+        print("PASS: 7-inch conversation rollover, stale replies, same-address Wi-Fi rejoin, missing video ACKs and explicit stop")
+    }
+
     private static func testCarPlayVideo(localAddress: String) throws {
         let width = 960, height = 544
         var pixels: CVPixelBuffer?
@@ -276,6 +362,7 @@ struct Ninebot43Smoke {
         guard let mirrored = try lock.withLock({ encoded })?.get(), mirrored.isKeyframe else {
             throw Failure("Missing mirrored test keyframe")
         }
+        try testSevenInchReconnect(localAddress: localAddress, frame: frame)
         let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
         let output = NinebotOutput()

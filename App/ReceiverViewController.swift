@@ -293,6 +293,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         offersNinebotVehicleAutoWake && ninebotVehicleAutoWakeSwitch.isOn
     }
 
+    private var retriesNinebotNavigation: Bool {
+        supportsNinebotVehicle && (outputMode == .ninebot43 || outputMode == .ninebotSeven)
+    }
+
     private func updateNinebotStatus(_ message: String) {
         ninebotStatus.text = message
         ninebotCardStatus.text = message
@@ -1046,7 +1050,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             guard let self, self.running, self.instrumentSourceRecovery == nil else { return }
             switch instrument {
             case .ninebot:
-                guard self.outputMode == .ninebot43 || self.outputMode == .ninebot else { return }
+                guard self.outputMode.ninebotMode != nil else { return }
             case .zeeho62:
                 guard self.outputMode == .zeeho else { return }
             case .cfmoto:
@@ -2170,10 +2174,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 self.sameDevice.start(configuration: live, identity: identity)
             }
             prepareExternalOutput(configuration: config)
-            let requestNinebotNavigation: (() -> Void)? = outputMode == .ninebot43 && supportsNinebotVehicle && ninebotVehicle?.garage.selected != nil
+            let requestNinebotNavigation: (() -> Void)? = retriesNinebotNavigation && ninebotVehicle?.garage.selected != nil
                 ? { [weak self] in
                     guard let self, self.running, self.localStartupID == startupID,
-                          self.outputMode == .ninebot43, self.supportsNinebotVehicle else { return }
+                          self.retriesNinebotNavigation else { return }
                     self.ninebotVehicle?.retryNavigationForWiFiRecovery()
                 } : nil
             receiver.start(configuration: config, identity: identity, preferredViewer: primaryViewer,
@@ -2248,7 +2252,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         ninebotVehicle.onLog = { [weak self] in self?.log($0) }
         ninebotVehicle.onNavigationConfirmed = { [weak self, weak ninebotVehicle] in
             guard let self, let ninebotVehicle, self.ninebotVehicle === ninebotVehicle,
-                  self.running, self.outputMode == .ninebot43 else { return }
+                  self.running, self.retriesNinebotNavigation else { return }
             self.receiver.ninebotNavigationConfirmed()
         }
         ninebotVehicleObservation = ninebotVehicle.$status

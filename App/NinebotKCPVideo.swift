@@ -34,6 +34,8 @@ final class NinebotKCPVideo {
 
     deinit { ikcp_release(connection) }
 
+    var conversation: UInt32 { connection.pointee.conv }
+
     var canAcceptFrame: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -98,7 +100,7 @@ final class NinebotKCPVideo {
         }
     }
 
-    private enum Failure: LocalizedError {
+    enum Failure: LocalizedError {
         case setup, enqueue, noAcknowledgement
 
         var errorDescription: String? {
