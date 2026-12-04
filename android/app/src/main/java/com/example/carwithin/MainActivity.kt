@@ -1,7 +1,6 @@
 package com.example.carwithin
 
 import android.Manifest
-import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.util.Rational
@@ -211,9 +210,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val hostPreferences by lazy { getPreferences(MODE_PRIVATE) }
+    private var preferredHost by mutableStateOf<LocalCarLifeHost?>(null)
+    private var installedHosts by mutableStateOf(emptyList<LocalCarLifeHost>())
+    private val selectedHost: LocalCarLifeHost?
+        get() = LocalCarLifeHost.resolve(preferredHost, installedHosts)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val savedHost = hostPreferences.getString("carlife_host", null)
+        preferredHost = LocalCarLifeHost.entries.firstOrNull { it.name == savedHost }
         bound = bindService(Intent(this, ProjectionService::class.java), connection, Context.BIND_AUTO_CREATE)
         setContent { CarWithinTheme { Interface() } }
     }
@@ -221,6 +228,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        installedHosts = LocalCarLifeHost.installed(this)
     }
 
     override fun onPause() {
@@ -447,6 +455,23 @@ class MainActivity : ComponentActivity() {
                                         Setting(Icons.Outlined.Build, Gray, "输出设置") { showOutput(Page.SETTINGS) }
                                     }
                                     Group("CarLife") {
+                                        Box {
+                                            var hostsExpanded by remember { mutableStateOf(false) }
+                                            val hostLabel = if (preferredHost in installedHosts) selectedHost?.title
+                                                else selectedHost?.let { "自动 · ${it.title}" } ?: "自动"
+                                            Setting(Icons.Outlined.Build, Blue, "本机车联组件", hostLabel,
+                                                enabled = !state.carLifeRunning, selector = true) { hostsExpanded = true }
+                                            DropdownMenu(hostsExpanded, { hostsExpanded = false }) {
+                                                (listOf(null) + installedHosts).forEach { host ->
+                                                    DropdownMenuItem(text = { Text(host?.title ?: "自动") }, onClick = {
+                                                        preferredHost = host
+                                                        hostPreferences.edit().putString("carlife_host", host?.name).apply()
+                                                        hostsExpanded = false
+                                                    })
+                                                }
+                                            }
+                                        }
+                                        Rule()
                                         var expanded by remember { mutableStateOf(false) }
                                         Box {
                                             Setting(ImageVector.vectorResource(R.drawable.ic_frame_speed), Green, "画面", "${state.fps} FPS",
@@ -690,7 +715,6 @@ class MainActivity : ComponentActivity() {
         service: ProjectionService, state: ProjectionState, showOutput: () -> Unit, fullScreen: () -> Unit, showLiveSurface: Boolean,
     ) {
         val colors = MaterialTheme.colorScheme
-        val carPlusAvailable = remember { packageManager.getLaunchIntentForPackage("com.oplus.ocar") != null }
         Group {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -702,7 +726,7 @@ class MainActivity : ComponentActivity() {
                             color = colors.onSurfaceVariant)
                     }
                 }
-                Text("使用手机自带的兼容车联组件运行 CarLife，并在本机查看画面。",
+                Text("使用兼容的车联组件运行 CarLife，并在本机查看画面。",
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Surface(color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
                     shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -712,8 +736,7 @@ class MainActivity : ComponentActivity() {
                         Text(
                             when {
                                 state.carLifeRunning -> state.source
-                                carPlusAvailable -> "准备就绪"
-                                else -> "需要兼容车联组件"
+                                else -> selectedHost?.title ?: "需要兼容车联组件"
                             },
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         )
@@ -724,8 +747,11 @@ class MainActivity : ComponentActivity() {
                     onClick = {
                         if (state.carLifeRunning) service.stopCarLife()
                         else {
-                            service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission())
-                            openCarPlus(this@MainActivity, service)
+                            val host = selectedHost
+                            if (service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
+                                if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
+                                else host.launch(this@MainActivity, service::record)
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -1139,17 +1165,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun openCarPlus(activity: Activity, service: ProjectionService) {
-        val carPlus = "com.oplus.ocar"
-        val direct = Intent().setComponent(ComponentName(carPlus, "$carPlus.CarlifeActivity"))
-        if (runCatching { activity.startActivity(direct) }.isSuccess) return
-        val menu = packageManager.getLaunchIntentForPackage(carPlus)
-        if (menu != null && runCatching { activity.startActivity(menu) }.isSuccess) {
-            service.record("已打开 Car+，请进入 CarLife 连接界面")
-        } else {
-            service.record("无法直接打开 Car+，请从系统车联界面手动进入 CarLife")
-        }
-    }
+
 }
 
 

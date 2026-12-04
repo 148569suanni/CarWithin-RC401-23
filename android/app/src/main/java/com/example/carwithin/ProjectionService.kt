@@ -282,8 +282,12 @@ class ProjectionService : Service() {
         settings.edit().putString("output_area_${model.name}", bounded.encode()).apply()
     }
 
-    internal fun startCarLife(withInstrument: Boolean = false, canReconnect: Boolean = false) {
-        if (source != null) return
+    internal fun startCarLife(
+        withInstrument: Boolean = false,
+        canReconnect: Boolean = false,
+        host: LocalCarLifeHost? = null,
+    ): Boolean {
+        if (source != null) return false
         if (state.value.testPattern) stopOutput()
         keepRunning()
         val browserSize = if (state.value.model == InstrumentModel.BROWSER) {
@@ -303,8 +307,10 @@ class ProjectionService : Service() {
         canReconnectVehicleWifi = canReconnect
         pendingVehicleTarget = null
         session.attach(previewSurface)
-        mutableState.update { it.copy(carLifeRunning = true, source = "等待 Car+ 的本机 CarLife 连接") }
-        receiver.execute { session.link.connect(45_000) }
+        val hostLabel = host?.title ?: "车联组件"
+        val connectTimeout = if (host == LocalCarLifeHost.VIVO_JOVI) 60_000L else 45_000L
+        mutableState.update { it.copy(carLifeRunning = true, source = "等待 ${hostLabel} 的本机 CarLife 连接") }
+        receiver.execute { session.link.connect(connectTimeout) }
         if (needsVehicleNavigation) {
             if (vehicleBle.startNavigation()) mutableState.update { it.copy(output = "正在通过蓝牙唤醒九号仪表…") }
             else mutableState.update { it.copy(output = vehicleBle.state.value.status) }
@@ -314,12 +320,13 @@ class ProjectionService : Service() {
             if (source === session && !session.hasPicture) {
                 receiver.execute { session.link.requestKeyframe() }
             }
-        }, 50_000)
+        }, connectTimeout + 5_000)
         main.postDelayed({
             if (source === session && !session.hasPicture) {
-                finishSource(session, "等待 CarLife 首帧超时，请检查 Car+ 版本和车联界面")
+                finishSource(session, "等待 CarLife 首帧超时，请检查 ${hostLabel} 版本和连接界面")
             }
-        }, 75_000)
+        }, connectTimeout + 30_000)
+        return true
     }
 
     private fun vehicleNavigationChanged(ready: Boolean, message: String) {
