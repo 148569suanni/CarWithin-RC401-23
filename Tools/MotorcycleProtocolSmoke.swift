@@ -17,6 +17,8 @@ struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
+    var acknowledgesInstrumentLog = false
+    var requiresFreshVideoAfterCodecFailure = false
     var packageOverride: String? = nil
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
@@ -30,7 +32,7 @@ final class ThinkerRideBLE {
         let profilesByTransport: [(MotorcycleProfile.Transport, Set<MotorcycleProfile>)] = [
             (.easyConn, [.cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .benelliTRK, .vogeDS800X,
                          .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .ns150la, .sundiroNS125LA,
-                         .ns150gx25, .zongshenRT150E, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C,
+                         .ns150gx25, .wuyangNWG150, .zongshenRT150E, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C,
                          .kove800XEasyConn, .kove450RRHighPerf]),
             (.yunmo, [.kove625X, .moriniXCape1200]),
             (.thinkerRide, [.kove450Rally, .kove800X, .kove450R]),
@@ -44,6 +46,12 @@ final class ThinkerRideBLE {
         for (transport, expected) in profilesByTransport {
             try expect(Set(MotorcycleProfile.allCases.filter { $0.transport == transport }) == expected, "\(transport) profile mapping")
         }
+        let nwg = MotorcycleProfile.wuyangNWG150.pxcProfile
+        try expect(nwg.width == 1024 && nwg.height == 600 && nwg.pxcVariant == .ns150la && nwg.discoversEasyConn,
+                   "NWG150 uses its instrument canvas and the handshake tested on the vehicle")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.acknowledgesInstrumentLog } == [.wuyangNWG150],
+                   "NWG150-only acknowledgement is isolated from other presets")
+        try expect(nwg.requiresFreshVideoAfterCodecFailure, "NWG150 resumes projection from a fresh frame")
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
         let ns150gx = MotorcycleProfile.ns150gx25.pxcProfile
@@ -53,7 +61,7 @@ final class ThinkerRideBLE {
         let rt150e = MotorcycleProfile.zongshenRT150E.pxcProfile
         try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.pxcVariant == .ns125la && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E], "PXC package override is exclusive to RT150E")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .qjSaisai600RS, .kove800XEasyConn],
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .qjSaisai600RS, .kove800XEasyConn],
                    "only known profiles use nonstandard PXC variants")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove625X.menuTitle == MotorcycleProfile.kove625X.title, "verified 625X menu title")
