@@ -202,12 +202,7 @@ enum Kove450RRRecoverySmoke {
         let before = f.requests.get()
         try next.video.write(capturedOK)
         try eventually("third pair negotiated and requested fresh picture") { f.requests.get() > before && f.hasLog("gen=3 handshake=OK") }
-        // Some VideoToolbox encoders insert an IDR on a full-screen color change.
-        // Use consecutive identical input pictures to obtain a real predicted frame.
-        var predicted = try resized.frame(phase: 1)
-        for _ in 0..<6 where predicted.isKeyframe {
-            predicted = try resized.frame(phase: 1)
-        }
+        let predicted = try resized.frame(phase: 2)
         try expect(!predicted.isKeyframe, "P-frame fixture")
         f.send(predicted)
         try expect(!next.video.readable(200), "stale/P-only picture escaped before fresh IDR")
