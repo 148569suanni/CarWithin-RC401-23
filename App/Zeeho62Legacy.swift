@@ -146,15 +146,12 @@ enum Zeeho62Legacy {
             private var parameters = VideoParameterSets(codec: .h264)
             private var waitingForIDR = true
             private var latest: CVPixelBuffer?
-            private var bmsOverlay: CIImage?
-            private var bmsConfiguration = ANTBMSCardConfiguration()
+            private let canvas = InstrumentVideoCanvas()
 
             func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
-                bmsOverlay = image.map { CIImage(cgImage: $0) }
-                bmsConfiguration = configuration
+                canvas.setBMSOverlay(image, configuration: configuration)
             }
 
-            private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
             private var fresh = false
             private let origin = ProcessInfo.processInfo.systemUptime
             private var lastFrame = -Double.infinity
@@ -188,37 +185,41 @@ enum Zeeho62Legacy {
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
                         while active {
-                            try connection.checkHealth()
-                            let ready = queue.sync { latest != nil }
-                            if !ready { Thread.sleep(forTimeInterval: 0.05); continue }
-                            let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
-                            if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
-                            try connection.waitForH264Request()
-                            nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(ZeehoOutput.fps)
-                            guard active else { break }
-                            let result = queue.sync { () -> H264EncodedFrame? in
-                                guard active, let image = latest else { return nil }
-                                return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
-                            }
-                            guard let result else {
-                                // Preserve the pending pull request until an encodable frame is available.
-                                var recovered: H264EncodedFrame?
-                                for _ in 0..<20 where active && recovered == nil {
-                                    Thread.sleep(forTimeInterval: 0.05)
-                                    recovered = queue.sync {
-                                        guard let image = latest else { return nil }
-                                        return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
-                                    }
+                            var shouldStop = false
+                            try autoreleasepool {
+                                try connection.checkHealth()
+                                let ready = queue.sync { latest != nil }
+                                if !ready { Thread.sleep(forTimeInterval: 0.05); return }
+                                let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
+                                if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); return }
+                                try connection.waitForH264Request()
+                                nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(ZeehoOutput.fps)
+                                guard active else { shouldStop = true; return }
+                                let result = queue.sync { () -> H264EncodedFrame? in
+                                    guard active, let image = latest else { return nil }
+                                    return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
                                 }
-                                guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
-                                try connection.sendH264(recovered.data)
+                                guard let result else {
+                                    // Preserve the pending pull request until an encodable frame is available.
+                                    var recovered: H264EncodedFrame?
+                                    for _ in 0..<20 where active && recovered == nil {
+                                        Thread.sleep(forTimeInterval: 0.05)
+                                        recovered = queue.sync {
+                                            guard let image = latest else { return nil }
+                                            return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
+                                        }
+                                    }
+                                    guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
+                                    try connection.sendH264(recovered.data)
+                                    first = false
+                                    report("正在投屏 · \(connection.outputDimensions.width)×\(connection.outputDimensions.height) · H.264")
+                                    return
+                                }
+                                try connection.sendH264(result.data)
                                 first = false
                                 report("正在投屏 · \(connection.outputDimensions.width)×\(connection.outputDimensions.height) · H.264")
-                                continue
                             }
-                            try connection.sendH264(result.data)
-                            first = false
-                            report("正在投屏 · \(connection.outputDimensions.width)×\(connection.outputDimensions.height) · H.264")
+                            if shouldStop { break }
                         }
                     } catch {
                         if active {
@@ -261,6 +262,7 @@ enum Zeeho62Legacy {
             }
 
             private func decode(_ data: Data, keyframe: Bool) {
+                autoreleasepool {
                 do {
                     var picture: [Data] = []
                     for unit in try AnnexB.units(in: data) {
@@ -304,9 +306,11 @@ enum Zeeho62Legacy {
                     logCodecFailure("解码", error)
                     requestKeyframe()
                 }
+                }
             }
 
             private func encode(_ image: CVPixelBuffer, at now: Double, forceKeyframe: Bool) -> H264EncodedFrame? {
+                autoreleasepool {
                 do {
                     if encoder == nil {
                         guard now - lastCodecFailure >= 0.5 else { return nil }
@@ -338,26 +342,12 @@ enum Zeeho62Legacy {
                     logCodecFailure("编码", error)
                     return nil
                 }
+                }
             }
 
             private func fittedImage(_ image: CVPixelBuffer) throws -> CVPixelBuffer {
                 let width = connection.outputDimensions.width, height = connection.outputDimensions.height
-                if bmsOverlay == nil, CVPixelBufferGetWidth(image) == width, CVPixelBufferGetHeight(image) == height { return image }
-                var buffer: CVPixelBuffer?
-                let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
-                                                 [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
-                guard status == kCVReturnSuccess, let buffer else { throw ConfigurationError("无法分配极核缩放画面（\(status)）") }
-                let source = CIImage(cvPixelBuffer: image)
-                let scale = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
-                let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                let positioned = scaled.transformed(by: CGAffineTransform(
-                    translationX: (CGFloat(width) - scaled.extent.width) / 2,
-                    y: (CGFloat(height) - scaled.extent.height) / 2))
-                let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-                compositor.render(BMSVideoCompositor.composite(bmsOverlay, configuration: bmsConfiguration,
-                              over: positioned.composited(over: CIImage(color: .black)).cropped(to: bounds), in: bounds),
-                                  to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
-                return buffer
+                return try canvas.fittedImage(image, width: width, height: height)
             }
 
             private func logCodecFailure(_ stage: String, _ error: Error) {
@@ -390,6 +380,7 @@ enum Zeeho62Legacy {
                 encoder?.invalidate()
                 encoder = nil
                 latest = nil
+                canvas.reset()
             }
         }
     }
