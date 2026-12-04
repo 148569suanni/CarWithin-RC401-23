@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "音量自动拨回": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restore volume after button presses"
+        }
+      }
+    }
+  },
+  "启用自动拨回时沿用当前音量。若已到 0% 或 100%，向内调约两档，按键后回到该音量。需要手动调音量时，先关闭自动拨回。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Auto-restore uses the current volume. At 0% or 100%, it moves about two steps inward and returns there after each press. Turn off auto-restore before adjusting the volume manually."
+        }
+      }
+    }
+  },
   "BMS 读取已关闭": {
     "localizations": {
       "en": {

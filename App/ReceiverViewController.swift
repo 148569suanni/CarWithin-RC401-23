@@ -1047,6 +1047,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 self.log(CWL("视频显示失败：{1}", [String(describing: error.localizedDescription)]))
             }
         }
+        handlebarBluetooth.onLog = { [weak self] message in self?.log(message) }
         handlebarBluetooth.onControl = { [weak self] control in
             guard let self, self.running, self.outputMode != .zeehoAE6 else { return }
             self.log(CWL("蓝牙车把按键") + " → " + control.title)
@@ -3718,7 +3719,9 @@ extension ReceiverViewController {
         }
         handlebarBluetooth.update(
             volume: UserDefaults.standard.bool(forKey: handlebarPreference("volume")),
-            singleTapActions: UserDefaults.standard.bool(forKey: handlebarPreference("singleTapActions")))
+            singleTapActions: UserDefaults.standard.bool(forKey: handlebarPreference("singleTapActions")),
+            restoreVolume: UserDefaults.standard.bool(forKey: handlebarPreference("restoreVolume")),
+            host: view)
     }
 
     private func handlebarPage() -> SettingsPageController {
@@ -3727,14 +3730,16 @@ extension ReceiverViewController {
                 return [SettingsSection(footer: CWL("当前档位使用极核仪表按键。上下键移动焦点，确认键选择，长按确认唤出 Siri。"), [])]
             }
             let volume = savedSwitch(handlebarPreference("volume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
+            let restore = savedSwitch(handlebarPreference("restoreVolume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
             let single = savedSwitch(handlebarPreference("singleTapActions")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
             let slider = MPVolumeView()
             slider.showsRouteButton = false
             slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
             return [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("音量键单击移动焦点，双击确认或返回。开启单击确认／返回后，音量＋确认，音量－返回。设置按档位保存。"), [
                 .control(CWL("音量键控制"), icon: ("speaker.wave.2", .systemBlue), volume),
-                .control(CWL("单击确认／返回"), icon: ("checkmark.circle", .systemBlue), single)
-            ]), SettingsSection(CWL("系统音量"), footer: CWL("兼容模式通过音量变化判断按键。到顶或到底时，可把系统音量调回中段，再继续使用车把键。"), [.view(slider)])]
+                .control(CWL("单击确认／返回"), icon: ("checkmark.circle", .systemBlue), single),
+                .control(CWL("音量自动拨回"), icon: ("arrow.uturn.backward.circle", .systemBlue), restore)
+            ]), SettingsSection(CWL("系统音量"), footer: CWL("启用自动拨回时沿用当前音量。若已到 0% 或 100%，向内调约两档，按键后回到该音量。需要手动调音量时，先关闭自动拨回。"), [.view(slider)])]
         }
     }
 
