@@ -85,9 +85,11 @@ public final class BMSReadOnlyProtocol {
         return bytes + [bytes.reduce(0, &+)]
     }
     func timedOut(_ now: Double) {
-        guard let command = pending, now - sentAt >= 3,
+        let limit: Double = family == .ant ? 1.5 : 3
+        guard let command = pending, now - sentAt >= limit,
               !(family == .yanyang && !buffer.isEmpty && now - lastFragment < 3 && now - sentAt < 10) else { return }
         pending = nil; buffer.removeAll()
+        if family == .ant { ant = ANTBMSProtocol() }
         error = "\(family.shortName) 读取超时"
         switch family {
         case .ant where ant.format == nil:
