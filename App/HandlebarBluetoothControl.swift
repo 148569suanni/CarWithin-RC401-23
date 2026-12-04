@@ -61,6 +61,10 @@ final class HandlebarBluetoothControl {
     private var volumeWrite: VolumeWrite?
     private let boundaryStep: Float = 0.125
     private var volumeObservation: NSKeyValueObservation?
+    private var siriProbe: Timer?
+    private var siriProbeDeadline: TimeInterval = 0
+    private var lastVolumeSample: Float?
+    private var lastAudioState: String?
     private var actions: Actions = .navigation
     private var pendingVolumeTap: (id: UUID, up: Bool, work: DispatchWorkItem)?
 
@@ -73,8 +77,20 @@ final class HandlebarBluetoothControl {
         guard volume else { stop(); return }
         let outputs = audio.currentRoute.outputs
         let route = outputs.first { $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP }
+        if route == nil, siriProbe != nil {
+            clearVolumeRestore()
+            logSiriAudioState()
+            return
+        }
         if routeID != route?.uid {
-            stop()
+            if siriProbe != nil {
+                clearVolumeRestore()
+                pendingVolumeTap?.work.cancel()
+                pendingVolumeTap = nil
+                lastVolumeSample = audio.outputVolume
+            } else {
+                stop()
+            }
             routeID = route?.uid
         }
         guard routeID != nil else { return }
@@ -85,8 +101,15 @@ final class HandlebarBluetoothControl {
             volumeObservation = audio.observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
                 guard let old = change.oldValue, let new = change.newValue, abs(new - old) > 0.004 else { return }
                 DispatchQueue.main.async {
-                    guard let self, self.observationID == observationID, self.hasCurrentRoute else { return }
-                    self.volumeChanged(from: old, to: new)
+                    guard let self, self.observationID == observationID,
+                          self.hasCurrentRoute || self.siriProbe != nil else { return }
+                    if self.siriProbe != nil {
+                        // Polling and KVO can report the same change. Sample the live value once.
+                        self.logSiriAudioState()
+                        self.sampleSiriVolume(source: "KVO")
+                    } else {
+                        self.volumeChanged(from: old, to: new)
+                    }
                 }
             }
         }
@@ -109,7 +132,74 @@ final class HandlebarBluetoothControl {
         }
     }
 
+    /// Retain the already-enabled Bluetooth listener through Siri's temporary audio changes.
+    func siriRequested() {
+        guard volumeObservation != nil, hasCurrentRoute else { return }
+        siriProbeDeadline = ProcessInfo.processInfo.systemUptime + 15
+        lastVolumeSample = audio.outputVolume
+        lastAudioState = nil
+        logSiriAudioState()
+        guard siriProbe == nil else { return }
+        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+            self?.pollSiriVolume()
+        }
+        siriProbe = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func pollSiriVolume() {
+        guard ProcessInfo.processInfo.systemUptime < siriProbeDeadline else {
+            endSiriProbe()
+            if !hasCurrentRoute { stop() }
+            return
+        }
+        logSiriAudioState()
+        sampleSiriVolume(source: "采样")
+    }
+
+    private func endSiriProbe() {
+        siriProbe?.invalidate()
+        siriProbe = nil
+        lastAudioState = nil
+        lastVolumeSample = nil
+    }
+
+    private func logSiriAudioState() {
+        let route = audio.currentRoute
+        let output = route.outputs.map { $0.portType.rawValue }.joined(separator: ",")
+        let input = route.inputs.map { $0.portType.rawValue }.joined(separator: ",")
+        let state = "输出=\(output) 输入=\(input) 类别=\(audio.category.rawValue) 模式=\(audio.mode.rawValue)"
+        guard state != lastAudioState else { return }
+        lastAudioState = state
+        let volume = audio.outputVolume
+        lastVolumeSample = volume
+        onLog?("Siri 车把音频：\(state)，音量 \(volumePercent(volume))%")
+    }
+
+    private func sampleSiriVolume(source: String) {
+        let current = audio.outputVolume
+        guard let old = lastVolumeSample else { lastVolumeSample = current; return }
+        guard abs(current - old) > 0.004 else { return }
+        lastVolumeSample = current
+        // On the transient route, don't rewrite Siri's volume or dispatch unrelated controls.
+        if !hasCurrentRoute {
+            onLog?("Siri 车把音量变化（\(source)）：\(volumePercent(old))% → \(volumePercent(current))%，临时路由")
+            let control = actions.values[current > old ? .up : .down]
+            if control == .home || control == .back, let control { onControl?(control) }
+            return
+        }
+        if volumeWrite?.matches(from: old, to: current) != true {
+            onLog?("Siri 车把音量变化（\(source)）：\(volumePercent(old))% → \(volumePercent(current))%")
+        }
+        volumeChanged(from: old, to: current)
+    }
+
+    private func volumePercent(_ value: Float) -> Int {
+        Int((100 * value).rounded())
+    }
+
     func stop() {
+        endSiriProbe()
         routeID = nil
         observationID = UUID()
         clearVolumeRestore()

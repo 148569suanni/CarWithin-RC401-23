@@ -1051,6 +1051,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         handlebarBluetooth.onControl = { [weak self] control in
             guard let self, self.running, self.outputMode != .zeehoAE6 else { return }
             self.log(CWL("蓝牙车把按键") + " → " + control.title)
+            if control == .siri { self.handlebarBluetooth.siriRequested() }
             self.receiver.press(control)
         }
         antBMS.liveActivityRows = { [weak self] in self?.projectionActivitySettingsRow() ?? [] }
@@ -1432,6 +1433,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .body)
         let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if control == .siri { self?.handlebarBluetooth.siriRequested() }
             self?.receiver.press(control)
         })
         button.accessibilityLabel = control.title
