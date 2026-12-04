@@ -9,7 +9,7 @@ import Foundation
 /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
 final class PxcConnection: @unchecked Sendable {
     enum Variant: Equatable {
-        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS
+        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl
 
         var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
         var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 }
@@ -159,7 +159,7 @@ final class PxcConnection: @unchecked Sendable {
         let requestedExtension = body.count >= 30 ? body[body.startIndex + 29] : 0
         let extensionFlag: UInt8?
         switch variant {
-        case .standard, .qj600RS, .ns150gx25: extensionFlag = requestedExtension
+        case .standard, .qj600RS, .ns150gx25, .ufr150vvl: extensionFlag = requestedExtension
         case .yilianTravel: extensionFlag = nil
         case .ns150la: extensionFlag = nil
         case .ns125la: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
@@ -169,7 +169,7 @@ final class PxcConnection: @unchecked Sendable {
             : MediaSize(width: width & ~1, height: height % 2 == 0 ? height : height + 1, fps: fps)
         let replyEncoder: UInt32
         switch variant {
-        case .standard, .qj600RS, .ns150gx25: replyEncoder = encoder == 0 ? 2 : encoder
+        case .standard, .qj600RS, .ns150gx25, .ufr150vvl: replyEncoder = encoder == 0 ? 2 : encoder
         case .ns150la, .ns125la: replyEncoder = 3
         case .yilianTravel: replyEncoder = 0
         }
@@ -420,6 +420,8 @@ final class PxcConnection: @unchecked Sendable {
         case Command.instrumentLog where acknowledgesInstrumentLog:
             try socket.write(TailingProtocol.control(request.command &+ 1, identifier: request.identifier))
             log("\(dashboard) 已确认仪表运行日志（0x00010781）")
+        case 0x107a0 where variant == .ufr150vvl, 0x10630 where variant == .ufr150vvl:
+            try reply(socket, request, payload: Data())
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
