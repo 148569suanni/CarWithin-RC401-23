@@ -1,6 +1,116 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "经典": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Classic"
+        }
+      }
+    }
+  },
+  "Siri＋主页": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Siri + Home"
+        }
+      }
+    }
+  },
+  "自定义": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Custom"
+        }
+      }
+    }
+  },
+  "音量＋": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Volume Up"
+        }
+      }
+    }
+  },
+  "音量－": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Volume Down"
+        }
+      }
+    }
+  },
+  "双击音量＋": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Double-press Volume Up"
+        }
+      }
+    }
+  },
+  "双击音量－": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Double-press Volume Down"
+        }
+      }
+    }
+  },
+  "不映射": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unassigned"
+        }
+      }
+    }
+  },
+  "自定义按键": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Custom buttons"
+        }
+      }
+    }
+  },
+  "双击设为不映射时，对应的单击立即执行。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "When double-press is unassigned, the corresponding single press runs immediately."
+        }
+      }
+    }
+  },
+  "设置按档位保存。经典模式单击上下移动，双击确认或返回。Siri＋主页模式下，单击音量＋唤出 Siri，单击音量－回主页。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Settings are saved per profile. In Classic, a single press moves focus and a double press selects or goes back. In Siri + Home, Volume Up opens Siri and Volume Down goes Home."
+        }
+      }
+    }
+  },
   "单击上下／双击确认返回": {
     "localizations": {
       "en": {

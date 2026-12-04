@@ -7,15 +7,37 @@ import UIKit
 @MainActor
 final class HandlebarBluetoothControl {
     enum Mapping: Int, CaseIterable {
-        case navigation, confirmBack, siriBack
+        case navigation = 0
+        case siriHome = 2
+        case custom = 3
 
         var title: String {
             switch self {
-            case .navigation: CWL("单击上下／双击确认返回")
-            case .confirmBack: CWL("单击确认／返回")
-            case .siriBack: CWL("单击 Siri／返回")
+            case .navigation: CWL("经典")
+            case .siriHome: CWL("Siri＋主页")
+            case .custom: CWL("自定义")
             }
         }
+    }
+
+    enum Gesture: String, CaseIterable {
+        case up, down, doubleUp, doubleDown
+
+        var title: String {
+            switch self {
+            case .up: CWL("音量＋")
+            case .down: CWL("音量－")
+            case .doubleUp: CWL("双击音量＋")
+            case .doubleDown: CWL("双击音量－")
+            }
+        }
+    }
+
+    struct Actions: Equatable {
+        var values: [Gesture: CarPlayControl]
+        static let navigation = Self(values: [.up: .knobPrevious, .down: .knobNext, .doubleUp: .select, .doubleDown: .back])
+        static let siriHome = Self(values: [.up: .siri, .down: .home])
+        static let confirmBack = Self(values: [.up: .select, .down: .back])
     }
 
     var onControl: ((CarPlayControl) -> Void)?
@@ -39,14 +61,14 @@ final class HandlebarBluetoothControl {
     private var volumeWrite: VolumeWrite?
     private let boundaryStep: Float = 0.125
     private var volumeObservation: NSKeyValueObservation?
-    private var mapping: Mapping = .navigation
-    private var pendingVolumeTap: (up: Bool, work: DispatchWorkItem)?
+    private var actions: Actions = .navigation
+    private var pendingVolumeTap: (id: UUID, up: Bool, work: DispatchWorkItem)?
 
-    func update(volume: Bool, mapping: Mapping, restoreVolume: Bool, host: UIView) {
-        if self.mapping != mapping {
+    func update(volume: Bool, actions: Actions, restoreVolume: Bool, host: UIView) {
+        if self.actions != actions {
             pendingVolumeTap?.work.cancel()
             pendingVolumeTap = nil
-            self.mapping = mapping
+            self.actions = actions
         }
         guard volume else { stop(); return }
         let outputs = audio.currentRoute.outputs
@@ -159,31 +181,28 @@ final class HandlebarBluetoothControl {
     }
 
     private func handleVolumeTap(up: Bool) {
-        switch mapping {
-        case .confirmBack:
-            onControl?(up ? .select : .back)
-            return
-        case .siriBack:
-            onControl?(up ? .siri : .back)
-            return
-        case .navigation:
-            break
-        }
+        let single = actions.values[up ? .up : .down]
+        let double = actions.values[up ? .doubleUp : .doubleDown]
         if let previous = pendingVolumeTap {
             previous.work.cancel()
             pendingVolumeTap = nil
-            if previous.up == up {
-                onControl?(up ? .select : .back)
+            if previous.up == up, let double {
+                onControl?(double)
                 return
             }
-            onControl?(previous.up ? .knobPrevious : .knobNext)
+            if let previousSingle = actions.values[previous.up ? .up : .down] { onControl?(previousSingle) }
         }
+        guard double != nil else {
+            if let single { onControl?(single) }
+            return
+        }
+        let id = UUID()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.hasCurrentRoute else { return }
+            guard let self, self.pendingVolumeTap?.id == id else { return }
             self.pendingVolumeTap = nil
-            self.onControl?(up ? .knobPrevious : .knobNext)
+            if self.hasCurrentRoute, let single { self.onControl?(single) }
         }
-        pendingVolumeTap = (up, work)
+        pendingVolumeTap = (id, up, work)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
     }
 }

@@ -3713,11 +3713,38 @@ extension ReceiverViewController {
         "handlebarBluetooth.\(outputMode.rawValue).\(field)"
     }
 
+    private var hasLegacySingleTapMapping: Bool {
+        let defaults = UserDefaults.standard
+        if let raw = defaults.object(forKey: handlebarPreference("mapping")) as? Int {
+            return raw == 1
+        }
+        return defaults.bool(forKey: handlebarPreference("singleTapActions"))
+    }
+
     private var handlebarMapping: HandlebarBluetoothControl.Mapping {
         let defaults = UserDefaults.standard
         if let raw = defaults.object(forKey: handlebarPreference("mapping")) as? Int,
            let mapping = HandlebarBluetoothControl.Mapping(rawValue: raw) { return mapping }
-        return defaults.bool(forKey: handlebarPreference("singleTapActions")) ? .confirmBack : .navigation
+        return hasLegacySingleTapMapping ? .custom : .navigation
+    }
+
+    private func customHandlebarActions() -> HandlebarBluetoothControl.Actions {
+        let defaults = UserDefaults.standard
+        var actions: HandlebarBluetoothControl.Actions = hasLegacySingleTapMapping ? .confirmBack : .navigation
+        for gesture in HandlebarBluetoothControl.Gesture.allCases {
+            if let raw = defaults.string(forKey: handlebarPreference("action." + gesture.rawValue)) {
+                actions.values[gesture] = CarPlayControl(rawValue: raw)
+            }
+        }
+        return actions
+    }
+
+    private var handlebarActions: HandlebarBluetoothControl.Actions {
+        switch handlebarMapping {
+        case .navigation: .navigation
+        case .siriHome: .siriHome
+        case .custom: customHandlebarActions()
+        }
     }
 
     private func refreshHandlebarBluetooth() {
@@ -3726,7 +3753,7 @@ extension ReceiverViewController {
         }
         handlebarBluetooth.update(
             volume: UserDefaults.standard.bool(forKey: handlebarPreference("volume")),
-            mapping: handlebarMapping,
+            actions: handlebarActions,
             restoreVolume: UserDefaults.standard.object(forKey: handlebarPreference("restoreVolume")) as? Bool ?? true,
             host: view)
     }
@@ -3746,17 +3773,46 @@ extension ReceiverViewController {
             mapping.selectedSegmentIndex = choices.firstIndex(of: handlebarMapping) ?? 0
             mapping.addAction(UIAction { [weak self, weak mapping] _ in
                 guard let mapping, choices.indices.contains(mapping.selectedSegmentIndex) else { return }
-                UserDefaults.standard.set(choices[mapping.selectedSegmentIndex].rawValue, forKey: mappingKey)
+                let defaults = UserDefaults.standard
+                if let self, self.hasLegacySingleTapMapping {
+                    for gesture in HandlebarBluetoothControl.Gesture.allCases {
+                        let key = self.handlebarPreference("action." + gesture.rawValue)
+                        if defaults.object(forKey: key) == nil {
+                            let action = HandlebarBluetoothControl.Actions.confirmBack.values[gesture]
+                            defaults.set(action?.rawValue ?? "", forKey: key)
+                        }
+                    }
+                }
+                defaults.set(choices[mapping.selectedSegmentIndex].rawValue, forKey: mappingKey)
                 self?.refreshHandlebarBluetooth()
+                self?.reloadVisibleSettings()
             }, for: .valueChanged)
             let slider = MPVolumeView()
             slider.showsRouteButton = false
             slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
-            return [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("经典模式单击移动焦点，双击确认或返回。使用单击模式时，音量＋执行所选动作，音量－返回。设置按档位保存。"), [
+            var sections = [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("设置按档位保存。经典模式单击上下移动，双击确认或返回。Siri＋主页模式下，单击音量＋唤出 Siri，单击音量－回主页。"), [
                 .control(CWL("音量键控制"), icon: ("speaker.wave.2", .systemBlue), volume),
                 .control(CWL("按键映射"), icon: ("checkmark.circle", .systemBlue), mapping),
                 .control(CWL("音量自动拨回"), icon: ("arrow.uturn.backward.circle", .systemBlue), restore)
-            ]), SettingsSection(CWL("系统音量"), footer: CWL("启用自动拨回时沿用当前音量。若已到 0% 或 100%，向内调约两档，按键后回到该音量。需要手动调音量时，先关闭自动拨回。"), [.view(slider)])]
+            ])]
+            if handlebarMapping == .custom {
+                let available: [CarPlayControl?] = [nil] + CarPlayControl.allCases.map(Optional.some)
+                let actions = customHandlebarActions()
+                let rows = HandlebarBluetoothControl.Gesture.allCases.map { gesture in
+                    let menu = ChoiceMenu(items: available.map { $0?.title ?? CWL("不映射") }, wrapsTitle: true)
+                    menu.selectedSegmentIndex = available.firstIndex(of: actions.values[gesture]) ?? 0
+                    let key = handlebarPreference("action." + gesture.rawValue)
+                    menu.addAction(UIAction { [weak self, weak menu] _ in
+                        guard let menu, available.indices.contains(menu.selectedSegmentIndex) else { return }
+                        UserDefaults.standard.set(available[menu.selectedSegmentIndex]?.rawValue ?? "", forKey: key)
+                        self?.refreshHandlebarBluetooth()
+                    }, for: .valueChanged)
+                    return SettingsRow.control(gesture.title, menu)
+                }
+                sections.append(SettingsSection(CWL("自定义按键"), footer: CWL("双击设为不映射时，对应的单击立即执行。"), rows))
+            }
+            sections.append(SettingsSection(CWL("系统音量"), footer: CWL("启用自动拨回时沿用当前音量。若已到 0% 或 100%，向内调约两档，按键后回到该音量。需要手动调音量时，先关闭自动拨回。"), [.view(slider)]))
+            return sections
         }
     }
 
