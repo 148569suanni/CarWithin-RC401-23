@@ -122,7 +122,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var restartingAutomatically = false
     private var pendingRestartReason: String?
     private enum BrowserBackgroundRecovery { case ready, awaitingVideo, timedOut }
-    private var ninebotSourceRecoveryPending = false
+    private var instrumentSourceRecovery: NativeReceiver.ReconnectingInstrument?
+    private var instrumentRecoveryDeferred = false
     private var browserBackgroundRecovery: BrowserBackgroundRecovery = .ready
     private let appearanceControl = ChoiceMenu(items: ReceiverConfiguration.Appearance.allCases.map(\.title))
     /// CarPlay keys under the inline video.
@@ -925,20 +926,38 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             self.browserBackgroundRecovery = .ready
             self.log(CWL("浏览器回连后已恢复 CarPlay 视频源"))
         }
-        receiver.onFirstNinebotVideo = { [weak self] in
-            guard let self, self.running, self.ninebotSourceRecoveryPending else { return }
-            self.ninebotSourceRecoveryPending = false
-            self.log(CWL("九号回连后已恢复 CarPlay 视频源"))
-        }
-        receiver.onStaleNinebotSource = { [weak self] in
-            guard let self, self.running, self.outputMode == .ninebot43 || self.outputMode == .ninebot,
-                  !self.ninebotSourceRecoveryPending else { return }
-            let reason = CWL("九号仪表已回连，正在恢复 CarPlay 视频源")
-            if UIApplication.shared.applicationState == .active || self.keepAlive.isRunning {
-                self.ninebotSourceRecoveryPending = true
-                self.restartCarPlay(reason: reason, preservingBackgroundAudio: self.keepAlive.isRunning, recoveringNinebot: true)
+        receiver.onFirstInstrumentVideo = { [weak self] in
+            guard let self, self.running, let instrument = self.instrumentSourceRecovery else { return }
+            self.instrumentSourceRecovery = nil
+            self.instrumentRecoveryDeferred = false
+            if instrument == .ninebot {
+                self.log(CWL("九号回连后已恢复 CarPlay 视频源"))
             } else {
+                self.log("\(instrument.name)回连后已恢复 CarPlay 视频源")
+            }
+        }
+        receiver.onStaleInstrumentSource = { [weak self] instrument in
+            guard let self, self.running, self.instrumentSourceRecovery == nil else { return }
+            switch instrument {
+            case .ninebot:
+                guard self.outputMode == .ninebot43 || self.outputMode == .ninebot else { return }
+            case .zeeho62:
+                guard self.outputMode == .zeeho else { return }
+            case .cfmoto:
+                guard self.outputMode.cfmoto else { return }
+            }
+            let reason = instrument == .ninebot
+                ? CWL("九号仪表已回连，正在恢复 CarPlay 视频源")
+                : "\(instrument.name)仪表已回连，正在恢复 CarPlay 视频源"
+            if UIApplication.shared.applicationState == .active || self.keepAlive.isRunning {
+                self.instrumentSourceRecovery = instrument
+                self.restartCarPlay(reason: reason, preservingBackgroundAudio: self.keepAlive.isRunning, recoveringInstrument: instrument)
+            } else if instrument == .ninebot {
                 self.requestRestart(reason: reason)
+            } else {
+                self.instrumentSourceRecovery = instrument
+                self.instrumentRecoveryDeferred = true
+                self.log("\(instrument.name)回连后等待 App 回到前台恢复画面")
             }
         }
         receiver.onVideo = { [weak self] data, codec in
@@ -1966,7 +1985,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             if !restartingAutomatically {
                 autoRestarts = 0; lightLevel = 0; reportedScreen = nil; primaryViewer = nil
                 browserBackgroundRecovery = .ready
-                ninebotSourceRecoveryPending = false
+                instrumentSourceRecovery = nil
             }
             configureDisplay(&config)
             do { try config.validate(requiresWiFiCredentials: requiresWiFiCredentials) } catch {
@@ -2225,6 +2244,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         sessionHasVehicleButton = false
         screenAdaptation?.cancel(); screenAdaptation = nil
         reportedScreen = nil; primaryViewer = nil; pendingRestartReason = nil
+        instrumentRecoveryDeferred = false
         pictureInPicture.stop { [weak self] in
             guard let self, !self.running else { return }
             if !preservingBackgroundAudio { self.keepAlive.stop() }
@@ -2456,7 +2476,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         pictureInPicture.contentDidChange()
         pictureInPicture.sourceMayBeReady()
         if running, keepAliveSwitch.isOn { keepAlive.start() }
-        if let reason = pendingRestartReason {
+        if instrumentRecoveryDeferred, let instrument = instrumentSourceRecovery {
+            instrumentRecoveryDeferred = false
+            restartCarPlay(reason: "\(instrument.name)仪表已回连，正在恢复 CarPlay 视频源", recoveringInstrument: instrument)
+        } else if let reason = pendingRestartReason {
             pendingRestartReason = nil
             restartCarPlay(reason: reason, forPerformance: true)
         } else {
@@ -2532,7 +2555,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         restartCarPlay(reason: reason, forPerformance: true)
     }
-    private func restartCarPlay(reason: String, forPerformance: Bool = false, preservingBackgroundAudio: Bool = false, recoveringNinebot: Bool = false) {
+    private func restartCarPlay(reason: String, forPerformance: Bool = false, preservingBackgroundAudio: Bool = false, recoveringInstrument: NativeReceiver.ReconnectingInstrument? = nil) {
         guard running, modeControl.selectedSegmentIndex == 1 else { return }
         if forPerformance {
             guard autoRestarts < 2 else { return }
@@ -2541,16 +2564,17 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         log(CWL("自动重启 CarPlay：{1}", [String(describing: reason)]))
         let keepScreen = reportedScreen, keepViewer = primaryViewer, level = lightLevel, count = autoRestarts
         let recoveryOutput = outputMode
+        let recoveringNinebot = recoveringInstrument == .ninebot
         updateProjectionActivity("reconnecting")
         stop(keepVehicleNavigation: recoveringNinebot, preservingBackgroundAudio: preservingBackgroundAudio,
              preservingProjectionActivity: true)
         let restartID = UUID()
         localStartupID = restartID
-        if preservingBackgroundAudio && !recoveringNinebot { log(CWL("浏览器已连回，保留后台保持并尝试恢复 CarPlay")) }
+        if preservingBackgroundAudio && recoveringInstrument == nil { log(CWL("浏览器已连回，保留后台保持并尝试恢复 CarPlay")) }
         statusLabel.text = CWL("正在按新的画面设置重启 CarPlay…")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self, !self.running, !self.waitingForNetwork, self.localStartupID == restartID else { return }
-            if (preservingBackgroundAudio || recoveringNinebot), self.outputMode != recoveryOutput {
+            if (preservingBackgroundAudio || recoveringInstrument != nil), self.outputMode != recoveryOutput {
                 if recoveringNinebot { self.stopVehicleProjection() }
                 self.keepAlive.stop()
                 self.endProjectionActivity()
@@ -2562,18 +2586,23 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             self.toggleReceiver()
             self.restartingAutomatically = false
             if !self.running, !self.waitingForNetwork { self.endProjectionActivity() }
-            guard preservingBackgroundAudio || recoveringNinebot else { return }
+            guard preservingBackgroundAudio || recoveringInstrument != nil else { return }
             guard self.running, let attemptID = self.localStartupID, attemptID != restartID else {
                 if !self.waitingForNetwork { self.keepAlive.stop() }
                 return
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
-                guard let self, self.running, self.localStartupID == attemptID,
-                      recoveringNinebot ? self.ninebotSourceRecoveryPending : self.browserBackgroundRecovery == .awaitingVideo else { return }
-                if recoveringNinebot {
-                    self.requestRestart(reason: CWL("九号回连后仍未收到 CarPlay 新画面"))
+                guard let self, self.running, self.localStartupID == attemptID else { return }
+                if let recoveringInstrument {
+                    guard self.instrumentSourceRecovery == recoveringInstrument else { return }
+                    if recoveringNinebot {
+                        self.requestRestart(reason: CWL("九号回连后仍未收到 CarPlay 新画面"))
+                    } else {
+                        self.log("\(recoveringInstrument.name)回连重启后仍未收到 CarPlay 新画面")
+                    }
                     return
                 }
+                guard self.browserBackgroundRecovery == .awaitingVideo else { return }
                 self.browserBackgroundRecovery = .timedOut
                 self.requestRestart(reason: CWL("浏览器后台恢复未收到画面"))
             }
