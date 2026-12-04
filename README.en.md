@@ -18,7 +18,7 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 
 ### Android
 
-[Download the Android 1.0.7 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.7/CarWithin-Android-1.0.7.apk) · [Android release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.7) · [Setup and supported dashboards](android/README.en.md)
+[Download the Android 1.0.9 APK](https://github.com/xmz28/CarWithin/releases/download/v1.0.9/CarWithin-Android-1.0.9.apk) · [Android release notes](https://github.com/xmz28/CarWithin/releases/tag/v1.0.9) · [Setup and supported dashboards](android/README.en.md)
 
 The Android app requires Android 8.0 or newer and a compatible system CarLife component for same-phone CarLife. Version 1.0.7 (build 3) adds Ninebot 4.3-inch BLE pairing, automatic navigation startup, and per-dashboard display margins. Pairing, wake-up, and projection were verified on a Redmi K30 5G and one Ninebot 4.3-inch dashboard. [Android 1.0.7 source](https://github.com/xmz28/CarWithin/tree/android-v1.0.7/android)
 
