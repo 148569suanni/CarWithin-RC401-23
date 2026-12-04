@@ -4,8 +4,85 @@ import Foundation
 import VideoToolbox
 
 // Original CarWithin v1.0.3 6.2-inch stack, isolated from SE+ adaptations.
-// Explicit adapters: IP discovery and AE6 1024×484 media/encoder negotiation.
+// The connection and media negotiation stay in the original 6.2-inch stack.
 enum Zeeho62Legacy {
+    /// Owned by the receiver queue. Every attempt gets a new legacy session and fresh codec state.
+    final class ReconnectingOutput: @unchecked Sendable {
+        private let queue: DispatchQueue
+        private let output = ZeehoOutput()
+        private var run = UUID()
+        private var reconnectSince: TimeInterval?
+        private var retryAttempt = 0
+
+        init(queue: DispatchQueue) { self.queue = queue }
+
+        func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
+            output.setBMSOverlay(image, configuration: configuration)
+        }
+
+        func append(_ data: Data, codec: VideoCodec, keyframe: Bool) {
+            output.append(data, codec: codec, keyframe: keyframe)
+        }
+
+        func stop() {
+            run = UUID()
+            reconnectSince = nil
+            retryAttempt = 0
+            output.stop()
+        }
+
+        func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo,
+                   onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
+                   requestKeyframe: @escaping () -> Void, onReconnected: @escaping (String) -> Void,
+                   onGiveUp: @escaping () -> Void) {
+            stop()
+            let token = run
+
+            func retry(_ owner: ReconnectingOutput) {
+                let delays: [TimeInterval] = [1.5, 3, 5]
+                let delay = delays[owner.retryAttempt]
+                owner.retryAttempt = min(owner.retryAttempt + 1, delays.count - 1)
+                owner.queue.asyncAfter(deadline: .now() + delay) { [weak owner] in
+                    guard let owner, owner.run == token, let since = owner.reconnectSince else { return }
+                    guard ProcessInfo.processInfo.systemUptime - since < 180 else {
+                        onGiveUp()
+                        return
+                    }
+                    guard let current = ReceiverConfiguration.wifiIPv4Address(),
+                          TailingDiscovery.isOnSameSubnet(localIP: current, peerIP: localAddress) else {
+                        retry(owner)
+                        return
+                    }
+                    connect(owner, current)
+                }
+            }
+
+            func connect(_ owner: ReconnectingOutput, _ address: String) {
+                owner.output.start(localAddress: address, targetAddress: targetAddress, phone: phone,
+                    onState: onState, onLog: onLog, requestKeyframe: requestKeyframe,
+                    onConnectionChanged: { [weak owner] connected in
+                        owner?.queue.async { [weak owner] in
+                            guard let owner, owner.run == token else { return }
+                            if connected {
+                                guard owner.reconnectSince != nil else { return }
+                                owner.reconnectSince = nil
+                                owner.retryAttempt = 0
+                                onLog("极核 6.2 寸已重新握手（本机 Wi-Fi \(address)），等待新画面")
+                                onReconnected(address)
+                            } else {
+                                owner.output.stop()
+                                if owner.reconnectSince == nil { owner.reconnectSince = ProcessInfo.processInfo.systemUptime }
+                                onLog("极核 6.2 寸输出中断，等待重新连接仪表")
+                                retry(owner)
+                            }
+                        }
+                    })
+            }
+
+            connect(self, localAddress)
+        }
+    }
+
     // BEGIN ORIGINAL62 output
     /// Runs codecs and UDP writes off the CarPlay receive queue.
     final class ZeehoOutput {
@@ -27,9 +104,10 @@ enum Zeeho62Legacy {
         deinit { stop() }
 
         func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo, onState: @escaping (String) -> Void,
-                   onLog: @escaping (String) -> Void, requestKeyframe: @escaping () -> Void) {
+                   onLog: @escaping (String) -> Void, requestKeyframe: @escaping () -> Void,
+                   onConnectionChanged: @escaping (Bool) -> Void) {
             stop()
-            let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress, phone: phone, onState: onState, onLog: onLog, requestKeyframe: requestKeyframe)
+            let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress, phone: phone, onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onConnectionChanged: onConnectionChanged)
             session = next
             queue.sync { next.setBMSOverlay(bmsImage, configuration: bmsConfiguration) }
             next.start()
@@ -52,6 +130,7 @@ enum Zeeho62Legacy {
             let onState: (String) -> Void
             let onLog: (String) -> Void
             let requestKeyframe: () -> Void
+            let onConnectionChanged: (Bool) -> Void
             private let lock = NSLock()
             private var cancelled = false
             private var acceptingFrames = true
@@ -88,13 +167,14 @@ enum Zeeho62Legacy {
             private var status = ""
 
             init(queue: DispatchQueue, localAddress: String, targetAddress: String, phone: TailingPhoneInfo, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-                 requestKeyframe: @escaping () -> Void) {
+                 requestKeyframe: @escaping () -> Void, onConnectionChanged: @escaping (Bool) -> Void) {
                 self.queue = queue
                 self.connection = TailingConnection(localIP: localAddress, targetIP: targetAddress,
                     profile: .zeeho62, phone: phone, log: onLog)
                 self.onState = onState
                 self.onLog = onLog
                 self.requestKeyframe = requestKeyframe
+                self.onConnectionChanged = onConnectionChanged
             }
 
             func start() {
@@ -103,6 +183,7 @@ enum Zeeho62Legacy {
                     do {
                         try connection.start()
                         guard active else { return }
+                        onConnectionChanged(true)
                         report("仪表已连接，等待 CarPlay 画面…")
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
@@ -146,7 +227,10 @@ enum Zeeho62Legacy {
                         }
                     }
                     connection.close()
-                    queue.async { [self] in close() }
+                    queue.async { [self] in
+                        close()
+                        if active { onConnectionChanged(false) }
+                    }
                 }
             }
 

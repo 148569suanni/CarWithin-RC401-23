@@ -55,11 +55,13 @@ final class CfmotoOutput {
 
     func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo, profile: CfmotoProfile,
                onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-               requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil) {
+               requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil,
+               onReconnected: ((String) -> Void)? = nil) {
         stop()
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
                            phone: phone, profile: profile,
-                           onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onGiveUp: onGiveUp)
+                           onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onGiveUp: onGiveUp,
+                           onReconnected: onReconnected)
         session = next
         next.start()
     }
@@ -83,6 +85,7 @@ final class CfmotoOutput {
         let onLog: (String) -> Void
         let requestKeyframe: () -> Void
         let onGiveUp: (() -> Void)?
+        let onReconnected: ((String) -> Void)?
         private let lock = NSLock()
         private var cancelled = false
         private var acceptingFrames = true
@@ -117,7 +120,8 @@ final class CfmotoOutput {
 
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, phone: TailingPhoneInfo,
              profile: CfmotoProfile, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-             requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil) {
+             requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)?,
+             onReconnected: ((String) -> Void)?) {
             self.queue = queue
             self.localAddress = localAddress
             self.targetAddress = targetAddress
@@ -131,6 +135,7 @@ final class CfmotoOutput {
             self.onLog = onLog
             self.requestKeyframe = requestKeyframe
             self.onGiveUp = onGiveUp
+            self.onReconnected = onReconnected
         }
 
         func start() {
@@ -143,15 +148,18 @@ final class CfmotoOutput {
                     profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
                 while active {
                     var attemptAddress = localAddress
-                    if profile.pxcVariant.usesWakeProbe, let since = disconnectedSince {
+                    if let since = disconnectedSince, profile.pxcVariant.usesWakeProbe || onReconnected != nil {
                         if reconnectExpired(since: since) { break }
-                        guard let current = PxcConnection.ns150laRetryAddress(
-                            initial: localAddress, current: ReceiverConfiguration.wifiIPv4Address()) else {
+                        let current = ReceiverConfiguration.wifiIPv4Address()
+                        let retryAddress = profile.pxcVariant.usesWakeProbe
+                            ? PxcConnection.ns150laRetryAddress(initial: localAddress, current: current)
+                            : current.flatMap { TailingDiscovery.isOnSameSubnet(localIP: $0, peerIP: localAddress) ? $0 : nil }
+                        guard let retryAddress else {
                             report("等待重新连接仪表 Wi-Fi…")
                             sleepWhileActive(retryDelays[0])
                             continue
                         }
-                        attemptAddress = current
+                        attemptAddress = retryAddress
                     }
                     let conn = PxcConnection(localIP: attemptAddress, targetIP: targetAddress,
                                              phone: phone, dashboard: profile.label,
@@ -164,7 +172,12 @@ final class CfmotoOutput {
                         try conn.start()
                         guard active else { break }
                         let size = conn.mediaSize
+                        let recovered = disconnectedSince != nil && onReconnected != nil
                         queue.sync {
+                            if recovered {
+                                latest = nil
+                                waitingForIDR = true
+                            }
                             encodeWidth = size.width
                             encodeHeight = size.height
                             // 极核逻辑：用仪表报的 fps，码率按 2.5 Mbit/s @25 FPS 线性换算。
@@ -177,6 +190,10 @@ final class CfmotoOutput {
                         }
                         onLog("\(profile.label)协商尺寸 \(size.width)×\(size.height)@\(size.fps)，编码 \(effectiveFps) FPS / \(String(format: "%.1f", Double(effectiveBitrate) / 1_000_000)) Mbit/s")
                         report("仪表已连接，等待 CarPlay 画面…")
+                        if recovered {
+                            onLog("\(profile.label)已重新握手（本机 Wi-Fi \(attemptAddress)），等待新画面")
+                            onReconnected?(attemptAddress)
+                        }
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
                         let respondsToEveryPull = profile.pxcVariant.respondsToEveryPull
