@@ -2,11 +2,13 @@ import Foundation
 import CoreImage
 import VideoToolbox
 
-enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS } }
+enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl } }
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
+    var acknowledgesInstrumentLog = false
+    var requiresFreshVideoAfterCodecFailure = false
     var packageOverride: String? = nil
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
