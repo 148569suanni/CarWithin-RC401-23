@@ -168,37 +168,41 @@ final class ZeehoOutput {
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
                         while active {
-                            try connection.checkHealth()
-                            let ready = queue.sync { latest != nil }
-                            if !ready { Thread.sleep(forTimeInterval: 0.05); continue }
-                            let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
-                            if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
-                            try connection.waitForH264Request()
-                            nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(frameRate.rawValue)
-                            guard active else { break }
-                            let result = queue.sync { () -> H264EncodedFrame? in
-                                guard active, let image = latest else { return nil }
-                                return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
-                            }
-                            guard let result else {
-                                // Preserve the pending pull request until an encodable frame is available.
-                                var recovered: H264EncodedFrame?
-                                for _ in 0..<20 where active && recovered == nil {
-                                    Thread.sleep(forTimeInterval: 0.05)
-                                    recovered = queue.sync {
-                                        guard let image = latest else { return nil }
-                                        return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
-                                    }
+                            var shouldStop = false
+                            try autoreleasepool {
+                                try connection.checkHealth()
+                                let ready = queue.sync { latest != nil }
+                                if !ready { Thread.sleep(forTimeInterval: 0.05); return }
+                                let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
+                                if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); return }
+                                try connection.waitForH264Request()
+                                nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(frameRate.rawValue)
+                                guard active else { shouldStop = true; return }
+                                let result = queue.sync { () -> H264EncodedFrame? in
+                                    guard active, let image = latest else { return nil }
+                                    return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
                                 }
-                                guard let recovered else { throw TailingError.timeout(CWL("等待 H.264 编码画面")) }
-                                try connection.sendH264(recovered.data)
+                                guard let result else {
+                                    // Preserve the pending pull request until an encodable frame is available.
+                                    var recovered: H264EncodedFrame?
+                                    for _ in 0..<20 where active && recovered == nil {
+                                        Thread.sleep(forTimeInterval: 0.05)
+                                        recovered = queue.sync {
+                                            guard let image = latest else { return nil }
+                                            return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
+                                        }
+                                    }
+                                    guard let recovered else { throw TailingError.timeout(CWL("等待 H.264 编码画面")) }
+                                    try connection.sendH264(recovered.data)
+                                    first = false
+                                    reportFrameSent(size: size)
+                                    return
+                                }
+                                try connection.sendH264(result.data)
                                 first = false
                                 reportFrameSent(size: size)
-                                continue
                             }
-                            try connection.sendH264(result.data)
-                            first = false
-                            reportFrameSent(size: size)
+                            if shouldStop { break }
                         }
                     }
                 } catch {
@@ -336,90 +340,94 @@ final class ZeehoOutput {
         }
 
         private func decode(_ data: Data, keyframe: Bool) {
-            do {
-                var picture: [Data] = []
-                for unit in try AnnexB.units(in: data) {
-                    if VideoCodec.h264.parameterSet(unit) != nil {
-                        if parameters.absorb(unit) { waitingForIDR = true }
-                    } else { picture.append(unit) }
-                }
-                if waitingForIDR {
-                    // Throttle rebuilds while VideoToolbox is unavailable during a lock transition.
-                    guard parameters.isComplete, keyframe, !picture.isEmpty else { return }
-                    guard ProcessInfo.processInfo.systemUptime - lastCodecFailure >= 0.5 else {
-                        requestKeyframe()
-                        return
+            autoreleasepool {
+                do {
+                    var picture: [Data] = []
+                    for unit in try AnnexB.units(in: data) {
+                        if VideoCodec.h264.parameterSet(unit) != nil {
+                            if parameters.absorb(unit) { waitingForIDR = true }
+                        } else { picture.append(unit) }
                     }
+                    if waitingForIDR {
+                        // Throttle rebuilds while VideoToolbox is unavailable during a lock transition.
+                        guard parameters.isComplete, keyframe, !picture.isEmpty else { return }
+                        guard ProcessInfo.processInfo.systemUptime - lastCodecFailure >= 0.5 else {
+                            requestKeyframe()
+                            return
+                        }
+                        decoder?.invalidate()
+                        decoder = try TailingH264Decoder(configuration: parameters.decoderConfigurationRecord(),
+                            output: { [weak self] image in
+                                guard let self else { return }
+                                self.lock.withLock { self.decoded = image }
+                            }, failure: { [weak self] error in
+                                guard let self else { return }
+                                self.lock.withLock { self.decodeError = error }
+                            })
+                        waitingForIDR = false
+                    }
+                    guard let decoder, !picture.isEmpty else { return }
+                    try decoder.decode(AnnexB.lengthPrefixed(picture),
+                        presentationTimeMicroseconds: Int64(ProcessInfo.processInfo.systemUptime * 1_000_000), isKeyframe: keyframe)
+                    decoder.waitForFrames()
+                    let (image, error) = lock.withLock {
+                        defer { decoded = nil; decodeError = nil }
+                        return (decoded, decodeError)
+                    }
+                    if let error { throw error }
+                    if let image { latest = image; fresh = true }
+                } catch {
                     decoder?.invalidate()
-                    decoder = try TailingH264Decoder(configuration: parameters.decoderConfigurationRecord(),
-                        output: { [weak self] image in
-                            guard let self else { return }
-                            self.lock.withLock { self.decoded = image }
-                        }, failure: { [weak self] error in
-                            guard let self else { return }
-                            self.lock.withLock { self.decodeError = error }
-                        })
-                    waitingForIDR = false
+                    decoder = nil
+                    lock.withLock { decoded = nil; decodeError = nil }
+                    waitingForIDR = true
+                    logCodecFailure(CWL("解码"), error)
+                    requestKeyframe()
                 }
-                guard let decoder, !picture.isEmpty else { return }
-                try decoder.decode(AnnexB.lengthPrefixed(picture),
-                    presentationTimeMicroseconds: Int64(ProcessInfo.processInfo.systemUptime * 1_000_000), isKeyframe: keyframe)
-                decoder.waitForFrames()
-                let (image, error) = lock.withLock {
-                    defer { decoded = nil; decodeError = nil }
-                    return (decoded, decodeError)
-                }
-                if let error { throw error }
-                if let image { latest = image; fresh = true }
-            } catch {
-                decoder?.invalidate()
-                decoder = nil
-                lock.withLock { decoded = nil; decodeError = nil }
-                waitingForIDR = true
-                logCodecFailure(CWL("解码"), error)
-                requestKeyframe()
             }
         }
 
         private func encode(_ image: CVPixelBuffer, size: InstrumentFrameSize, at now: Double, forceKeyframe: Bool) -> H264EncodedFrame? {
-            do {
-                if !loggedSource {
-                    loggedSource = true
-                    let source = InstrumentFrameSize(width: CVPixelBufferGetWidth(image),
-                                                     height: CVPixelBufferGetHeight(image))
-                    onLog("极核源画面 \(source) → 输出 \(size)\(source == size ? "（一比一）" : "（\(source) 已缩放）")")
-                }
-                if encoder == nil {
-                    guard now - lastCodecFailure >= 0.5 else { return nil }
-                    encoder = try H264Encoder(width: size.width, height: size.height,
-                                              fps: frameRate.rawValue, bitrate: bitrate,
-                                              prioritizeQuality: prioritizeQuality,
-                                              profileLevel: profileLevel) { [weak self] result in
-                        guard let self else { return }
-                        self.lock.withLock { self.encoded = result }
+            autoreleasepool {
+                do {
+                    if !loggedSource {
+                        loggedSource = true
+                        let source = InstrumentFrameSize(width: CVPixelBufferGetWidth(image),
+                                                         height: CVPixelBufferGetHeight(image))
+                        onLog("极核源画面 \(source) → 输出 \(size)\(source == size ? "（一比一）" : "（\(source) 已缩放）")")
                     }
+                    if encoder == nil {
+                        guard now - lastCodecFailure >= 0.5 else { return nil }
+                        encoder = try H264Encoder(width: size.width, height: size.height,
+                                                  fps: frameRate.rawValue, bitrate: bitrate,
+                                                  prioritizeQuality: prioritizeQuality,
+                                                  profileLevel: profileLevel) { [weak self] result in
+                            guard let self else { return }
+                            self.lock.withLock { self.encoded = result }
+                        }
+                        lastKeyframe = -.infinity
+                    }
+                    guard let encoder else { return nil }
+                    try encoder.encode(try fittedImage(image, to: size), presentationTime: CMTime(seconds: now, preferredTimescale: 1_000_000),
+                                       forceKeyframe: forceKeyframe || lastKeyframe == -.infinity)
+                    encoder.complete()
+                    let result = lock.withLock {
+                        defer { encoded = nil }
+                        return encoded
+                    }
+                    let frame = try result?.get()
+                    if frame?.isKeyframe == true { lastKeyframe = now }
+                    return frame
+                } catch H264EncoderError.frameDropped {
+                    return nil
+                } catch {
+                    encoder?.invalidate()
+                    encoder = nil
                     lastKeyframe = -.infinity
+                    lock.withLock { encoded = nil }
+                    logCodecFailure(CWL("编码"), error)
+                    return nil
                 }
-                guard let encoder else { return nil }
-                try encoder.encode(try fittedImage(image, to: size), presentationTime: CMTime(seconds: now, preferredTimescale: 1_000_000),
-                                   forceKeyframe: forceKeyframe || lastKeyframe == -.infinity)
-                encoder.complete()
-                let result = lock.withLock {
-                    defer { encoded = nil }
-                    return encoded
-                }
-                let frame = try result?.get()
-                if frame?.isKeyframe == true { lastKeyframe = now }
-                return frame
-            } catch H264EncoderError.frameDropped {
-                return nil
-            } catch {
-                encoder?.invalidate()
-                encoder = nil
-                lastKeyframe = -.infinity
-                lock.withLock { encoded = nil }
-                logCodecFailure(CWL("编码"), error)
-                return nil
             }
         }
 
@@ -496,6 +504,7 @@ final class ZeehoOutput {
             encoder?.invalidate()
             encoder = nil
             latest = nil
+            canvas.reset()
             relayCondition.lock(); relayBuffer.reset(); relayCondition.broadcast(); relayCondition.unlock()
         }
     }
