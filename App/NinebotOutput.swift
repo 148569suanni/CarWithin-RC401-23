@@ -386,10 +386,8 @@ final class NinebotOutput {
                                            : NinebotH264Packetizer.heartbeat(counter: counter)
                     do {
                         try control.send(heartbeat)
-                        if usesJPEG || sevenInch {
-                            pendingHeartbeats = pendingHeartbeats.filter { now - $0.value < Self.replyTimeout }
-                            pendingHeartbeats[counter] = now
-                        }
+                        pendingHeartbeats = pendingHeartbeats.filter { now - $0.value < Self.replyTimeout }
+                        pendingHeartbeats[counter] = now
                     }
                     catch let error as NinebotSocketError where error.isTransient || (usesJPEG && !waitsForNavigationAfterLoss && error.isRoutingError) {}
                 }
@@ -420,10 +418,18 @@ final class NinebotOutput {
                             recoveryAttempt = 0
                             lastReply = sentAt
                         } else {
-                            if lastReply == nil { onLog("九号 5 寸收到 RTCP 回应 #\(reply)") }
+                            guard let sentAt = takeHeartbeat(reply, at: now) else { continue }
+                            if now - (lastReply ?? -.infinity) >= Self.replyTimeout {
+                                // The instrument may have missed every frame sent before it was ready.
+                                // Start it from the latest image even if the source map is stationary.
+                                lastFrame = -.infinity
+                                lastKeyframe = -.infinity
+                                sentPicture = false
+                                onLog("九号 5 寸收到 RTCP 回应 #\(reply)")
+                            }
                             confirmTransportRecovery()
                             recoveryAttempt = 0
-                            lastReply = now
+                            lastReply = sentAt
                         }
                     }
                 }

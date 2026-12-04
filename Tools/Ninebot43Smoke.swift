@@ -268,6 +268,60 @@ struct Ninebot43Smoke {
         print("PASS: 4.3-inch waits for BLE; 5-inch reconnects after address loss, same-address rejoin and a broken UDP socket")
     }
 
+    private static func testFiveInchFirstReply(localAddress: String, frame: H264EncodedFrame) throws {
+        let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
+        let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
+        let output = NinebotOutput()
+        defer { output.stop() }
+        output.start(localAddress: localAddress, targetAddress: "127.0.0.1", mode: .fiveInch,
+                     onState: { _ in }, onLog: { _ in }, requestKeyframe: {})
+        func readPicture(timeout: Int32) throws -> Data {
+            guard try video.hasDatagram(timeoutMilliseconds: timeout) else {
+                throw Failure("5-inch dashboard received no starting picture after its first control reply")
+            }
+            var data = Data()
+            repeat {
+                let packet = try video.receive()
+                try require(packet.count > 20, "Incomplete 5-inch packet")
+                data.append(packet.dropFirst(20))
+                if packet[1] & 0x80 != 0 { return data }
+            } while true
+        }
+        output.append(frame.data, codec: .h264, keyframe: true)
+        let probe = try control.receive(timeoutMilliseconds: 3_000)
+        _ = try readPicture(timeout: 3_000) // The instrument was not ready for this picture.
+        let reply = acknowledgement(for: probe)
+        try control.reply(reply)
+        let units = try AnnexB.units(in: readPicture(timeout: 350))
+        var sets = VideoParameterSets(codec: .h264)
+        for unit in units { sets.absorb(unit) }
+        try require(sets.isComplete && units.contains(where: VideoCodec.h264.isRandomAccess),
+                    "First picture after dashboard readiness needs SPS, PPS and IDR together")
+        try control.reply(reply)
+        let resent = try video.hasDatagram(timeoutMilliseconds: 150)
+        try require(!resent, "A duplicate response restarted the static picture")
+        output.stop()
+        let closeDeadline = ProcessInfo.processInfo.systemUptime + 2
+        while try control.receive(timeoutMilliseconds: 1_500) != NinebotH264Packetizer.bye {
+            try require(ProcessInfo.processInfo.systemUptime < closeDeadline, "5-inch output did not close cleanly")
+        }
+        let lock = NSLock()
+        var decoded: CVPixelBuffer?, decodeError: Error?
+        let decoder = try TailingH264Decoder(configuration: sets.decoderConfigurationRecord(),
+            output: { image in lock.withLock { decoded = image } },
+            failure: { error in lock.withLock { decodeError = error } })
+        let picture = try AnnexB.lengthPrefixed(units.filter { VideoCodec.h264.parameterSet($0) == nil })
+        try decoder.decode(picture, presentationTimeMicroseconds: 0, isKeyframe: true)
+        decoder.waitForFrames()
+        try lock.withLock {
+            if let decodeError { throw decodeError }
+            guard let decoded else { throw Failure("No decoded 5-inch picture") }
+            try require(CVPixelBufferGetWidth(decoded) == 848 && CVPixelBufferGetHeight(decoded) == 480,
+                        "Unexpected 5-inch picture dimensions")
+        }
+        print("PASS: a late 5-inch dashboard decodes the cached map at 848×480 and ignores duplicate replies")
+    }
+
     private static func testSevenInchReconnect(localAddress: String, frame: H264EncodedFrame) throws {
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
         let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
@@ -389,6 +443,7 @@ struct Ninebot43Smoke {
         guard let mirrored = try lock.withLock({ encoded })?.get(), mirrored.isKeyframe else {
             throw Failure("Missing mirrored test keyframe")
         }
+        try testFiveInchFirstReply(localAddress: localAddress, frame: frame)
         try testSevenInchReconnect(localAddress: localAddress, frame: frame)
         let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
