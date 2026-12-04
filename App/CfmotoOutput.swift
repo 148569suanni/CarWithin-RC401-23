@@ -113,6 +113,7 @@ final class CfmotoOutput {
         private var parameters = VideoParameterSets(codec: .h264)
         private var waitingForIDR = true
         private var latest: CVPixelBuffer?
+        private var pendingUFRFrames: [CVPixelBuffer] = []
         private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
         private var lastKeyframe = -Double.infinity
         private var lastCodecFailure = -Double.infinity
@@ -202,7 +203,7 @@ final class CfmotoOutput {
                         while active {
                             try conn.checkHealth()
                             if respondsToEveryPull { try conn.waitForH264Request() }
-                            let ready = queue.sync { latest != nil }
+                            let ready = queue.sync { profile.pxcVariant == .ufr150vvl ? !pendingUFRFrames.isEmpty : latest != nil }
                             if waivablePullDelay {
                                 if !ready {
                                     try conn.sendEmptyFrame()
@@ -229,7 +230,7 @@ final class CfmotoOutput {
                             }
                             guard active else { break }
                             let result = queue.sync { () -> H264EncodedFrame? in
-                                guard active, let image = latest else { return nil }
+                                guard active, let image = nextImage() else { return nil }
                                 return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
                             }
                             guard let result else {
@@ -240,7 +241,7 @@ final class CfmotoOutput {
                                     try conn.checkHealth()
                                     Thread.sleep(forTimeInterval: 0.05)
                                     recovered = queue.sync {
-                                        guard let image = latest else { return nil }
+                                        guard let image = nextImage() else { return nil }
                                         return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
                                     }
                                 }
@@ -364,6 +365,12 @@ final class CfmotoOutput {
             }
         }
 
+        private func nextImage() -> CVPixelBuffer? {
+            guard profile.pxcVariant == .ufr150vvl else { return latest }
+            guard !pendingUFRFrames.isEmpty else { return nil }
+            return pendingUFRFrames.removeFirst()
+        }
+
         private func decode(_ data: Data, keyframe: Bool) {
             autoreleasepool {
                 do {
@@ -399,7 +406,19 @@ final class CfmotoOutput {
                         return (decoded, decodeError)
                     }
                     if let error { throw error }
-                    if let image { latest = image }
+                    if let image {
+                        if profile.pxcVariant == .ufr150vvl {
+                            if pendingUFRFrames.count == 6 {
+                                pendingUFRFrames.removeAll()
+                                waitingForIDR = true
+                                requestKeyframe()
+                            } else {
+                                pendingUFRFrames.append(image)
+                            }
+                        } else {
+                            latest = image
+                        }
+                    }
                 } catch {
                     decoder?.invalidate()
                     decoder = nil
