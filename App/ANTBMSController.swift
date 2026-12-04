@@ -4,6 +4,7 @@ import CoreGraphics
 /// Owns read-only battery telemetry and settings independently of CarPlay connection configuration.
 /// CoreBluetooth callbacks and all UI work stay on the main queue.
 final class ANTBMSController: NSObject {
+    var onLiveReading: ((ANTBMSReading?) -> Void)?
     var onImage: ((CGImage?, ANTBMSCardConfiguration) -> Void)?
     var onLog: ((String) -> Void)?
     var aspectRatio: CGFloat = 848 / 480 { didSet { if aspectRatio != oldValue { refreshBMS() } } }
@@ -193,6 +194,7 @@ final class ANTBMSController: NSObject {
 
     private func refreshBMS() {
         let reading = bmsClient.freshReading
+        onLiveReading?(bmsEnabledSwitch.isOn ? reading : nil)
         bmsPositionStatus.text = bmsCardConfiguration.customAnchor.map {
             String(format: "自定义位置 · 横向 %.0f%% · 纵向 %.0f%%", $0.x * 100, $0.y * 100)
         } ?? bmsCardConfiguration.position.title

@@ -6,6 +6,7 @@ import Foundation
 struct ProjectionActivity: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var phase: Phase
+        var battery: [String] = []
     }
 
     enum Phase: String, Codable, Hashable {

@@ -345,7 +345,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case shouqu5 = 47, shouqu62 = 48
         case shouqu5JPEG = 49
         // 极核 AE6 系列（Pro/Max/Ultra）：仪表上报 2048×968，参数沿用 AE4i Pro+ 档。
-        case zeehoAE6 = 50
+        case zeehoAE6 = 51
         // Display order is independent of the persisted raw values above.
         static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zxmoto25, .zxmoto26, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
@@ -369,7 +369,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .zxmoto25: return "张雪 500RR（25）"
             case .zxmoto26: return "张雪 500RR（26）"
             case .zeehoAE4i: return CWL("极核 AE4i Pro+ 6.2 寸")
-            case .zeehoAE6: return CWL("极核 AE6 Pro / Max / Ultra 6.2 寸")
+            case .zeehoAE6: return CWL("极核 AE6 Pro 6.2 寸（实验）")
             case .zeehoAE5i: return "极核 AE5i Pro 6.2 寸"
             case .zeeho: return CWL("极核 AE4 MAX2+ 6.2 寸")
             case .zeehoSEPlus: return CWL("极核 SE+ 5/5.5 寸")
@@ -518,7 +518,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var projectionActivity: (any Sendable)?
     private var projectionActivityTask: Task<Void, Never>?
     private var projectionLastPhase: String?
+    private var projectionLastBattery: [String] = []
+    private var projectionLastBatteryAt: Date?
+    private var projectionBatteryWork: DispatchWorkItem?
     #endif
+    private var latestProjectionReading: ANTBMSReading?
+    private var projectionPhase: String?
+    private let handlebarBluetooth = HandlebarBluetoothControl()
+    private let projectionActivityEnabledKey = "projectionActivityEnabled"
 
     func handleProjectionURL(_ url: URL) {
         guard url.scheme?.lowercased() == "carwithin",
@@ -552,23 +559,49 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
 
-    private func updateProjectionActivity(_ phase: String) {
+    private func updateProjectionActivity(_ phase: String, force: Bool = false) {
+        projectionPhase = phase
+        guard UserDefaults.standard.object(forKey: projectionActivityEnabledKey) as? Bool ?? true else { return }
         #if os(iOS) && !targetEnvironment(macCatalyst)
         guard #available(iOS 16.2, *),
-              let newPhase = ProjectionActivity.Phase(rawValue: phase),
-              projectionLastPhase != phase else { return }
-        let state = ProjectionActivity.ContentState(phase: newPhase)
+              let newPhase = ProjectionActivity.Phase(rawValue: phase) else { return }
+        let battery = [ANTBMSCardConfiguration.Field.charge, .voltage, .power].compactMap { field -> String? in
+            guard UserDefaults.standard.bool(forKey: "projectionActivityBMS." + field.rawValue),
+                  let reading = latestProjectionReading, reading.available.contains(field.rawValue) else { return nil }
+            return field.text(reading)
+        }
+        let now = Date()
+        if !force, projectionLastPhase == phase, !battery.isEmpty, let last = projectionLastBatteryAt,
+           now.timeIntervalSince(last) < 5 {
+            if projectionBatteryWork == nil {
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, let current = self.projectionPhase else { return }
+                    self.projectionBatteryWork = nil
+                    self.updateProjectionActivity(current)
+                }
+                projectionBatteryWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5 - now.timeIntervalSince(last), execute: work)
+            }
+            return
+        }
+        if !force, projectionLastPhase == phase, battery.isEmpty, projectionLastBattery.isEmpty { return }
+        projectionBatteryWork?.cancel()
+        projectionBatteryWork = nil
+        projectionLastBattery = battery
+        projectionLastBatteryAt = battery.isEmpty ? nil : now
+        let state = ProjectionActivity.ContentState(phase: newPhase, battery: battery)
+        let content = ActivityContent(state: state, staleDate: battery.isEmpty ? nil : now.addingTimeInterval(15))
         if let activity = projectionActivity as? Activity<ProjectionActivity> {
             projectionLastPhase = phase
             projectionActivityTask?.cancel()
             projectionActivityTask = Task {
                 guard !Task.isCancelled else { return }
-                await activity.update(ActivityContent(state: state, staleDate: nil))
+                await activity.update(content)
             }
         } else if UIApplication.shared.applicationState == .active, ActivityAuthorizationInfo().areActivitiesEnabled {
             let attributes = ProjectionActivity(output: headUnitOutput.selectedTitle, startedAt: .now)
             do {
-                projectionActivity = try Activity.request(attributes: attributes, content: ActivityContent(state: state, staleDate: nil))
+                projectionActivity = try Activity.request(attributes: attributes, content: content)
                 projectionLastPhase = phase
             } catch {
                 log("CarWithin Live Activity: " + error.localizedDescription)
@@ -578,9 +611,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         #endif
     }
 
-    private func endProjectionActivity() {
+    private func endProjectionActivity(clearPhase: Bool = true) {
+        if clearPhase { projectionPhase = nil }
         #if os(iOS) && !targetEnvironment(macCatalyst)
         projectionLastPhase = nil
+        projectionLastBattery = []
+        projectionLastBatteryAt = nil
+        projectionBatteryWork?.cancel()
+        projectionBatteryWork = nil
         projectionActivityTask?.cancel()
         projectionActivityTask = nil
         if #available(iOS 16.2, *), let activity = projectionActivity as? Activity<ProjectionActivity> {
@@ -973,6 +1011,16 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 self.statusLabel.text = CWL("视频显示异常")
                 self.log(CWL("视频显示失败：{1}", [String(describing: error.localizedDescription)]))
             }
+        }
+        handlebarBluetooth.onControl = { [weak self] control in
+            guard let self, self.running, self.outputMode != .zeehoAE6 else { return }
+            self.log(CWL("蓝牙车把按键") + " → " + control.title)
+            self.receiver.press(control)
+        }
+        antBMS.onLiveReading = { [weak self] reading in
+            guard let self else { return }
+            self.latestProjectionReading = reading
+            if let phase = self.projectionPhase { self.updateProjectionActivity(phase) }
         }
         antBMS.onLog = { [weak self] in self?.log($0) }
         antBMS.onImage = { [weak self] image, configuration in
@@ -1543,6 +1591,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         config.browserAudio = soundOutput == .browser && config.videoOutputPort != nil && outputMode == .browser
         if outputMode == .airPlay, config.videoOutputPort != nil { config.airPlayStreamID = UUID() }
         if let profile = outputMode.zeehoProfile {
+            config.zeehoHandlebarInput = outputMode == .zeehoAE6
             config.zeehoProfile = profile
             config.zeehoQianjiang = outputMode == .qjSaisai450
             config.zeehoFrameRate = selectedZeehoFrameRate
@@ -1994,6 +2043,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             startButton.configuration?.image = UIImage(systemName: "stop.fill")
             statusLabel.text = CWL("正在启动本机 CarPlay…")
             updateProjectionActivity(restartingAutomatically ? "reconnecting" : "connecting")
+            refreshHandlebarBluetooth()
             UIApplication.shared.isIdleTimerDisabled = true
             let startupID = UUID()
             localStartupID = startupID
@@ -2198,6 +2248,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private func stop(keepVehicleNavigation: Bool = false, preservingBackgroundAudio: Bool = false,
                       preservingProjectionActivity: Bool = false) {
         if !preservingProjectionActivity { endProjectionActivity() }
+        handlebarBluetooth.stop()
         if !keepVehicleNavigation { stopVehicleProjection() }
         instrumentAutoStartGeneration = UUID()
         instrumentAutoStartSuppressed = instrumentAutoStartEndpoint()?.key
@@ -3295,8 +3346,9 @@ extension ReceiverViewController {
                         }
                     }) { [unowned self] in self.soundPage() },
                     .control(CWL("驾驶位"), icon: ("steeringwheel", .systemTeal), driveControl),
-                    .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() }
-                ]),
+                    .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() },
+                    .page(CWL("车把按键（实验）"), icon: ("gamecontroller", .systemBlue)) { [unowned self] in self.handlebarPage() }
+                ] + self.projectionActivitySettingsRow()),
                 SettingsSection("电池", [
                     .page("电池与 BMS", icon: ("battery.100", .systemGreen)) { [unowned self] in self.antBMS.settingsPage() }
                 ]),
@@ -3563,6 +3615,77 @@ extension ReceiverViewController {
         }
     }
 
+    private func savedSwitch(_ key: String, defaultValue: Bool = false, changed: @escaping (Bool) -> Void) -> UISwitch {
+        let control = UISwitch()
+        control.isOn = UserDefaults.standard.object(forKey: key) as? Bool ?? defaultValue
+        control.addAction(UIAction { [weak control] _ in
+            guard let control else { return }
+            UserDefaults.standard.set(control.isOn, forKey: key)
+            changed(control.isOn)
+        }, for: .valueChanged)
+        return control
+    }
+
+    private func projectionActivitySettingsRow() -> [SettingsRow] {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        if #available(iOS 16.2, *) {
+            return [.page(CWL("灵动岛与实时活动"), icon: ("capsule.fill", .systemIndigo)) { [unowned self] in
+                self.projectionActivitySettingsPage()
+            }]
+        }
+        #endif
+        return []
+    }
+
+    private func projectionActivitySettingsPage() -> SettingsPageController {
+        page(CWL("灵动岛与实时活动")) { [unowned self] in
+            let enabled = savedSwitch(projectionActivityEnabledKey, defaultValue: true) { [weak self] active in
+                guard let self else { return }
+                if active, let phase = self.projectionPhase { self.updateProjectionActivity(phase, force: true) }
+                if !active { self.endProjectionActivity(clearPhase: false) }
+            }
+            let fields: [ANTBMSCardConfiguration.Field] = [.charge, .voltage, .power]
+            let rows = fields.map { field in
+                SettingsRow.control(field.title, icon: ("battery.100", .systemGreen),
+                    savedSwitch("projectionActivityBMS." + field.rawValue) { [weak self] _ in
+                        guard let self, let phase = self.projectionPhase else { return }
+                        self.updateProjectionActivity(phase, force: true)
+                    })
+            }
+            return [
+                SettingsSection([.control(CWL("显示实时活动"), icon: ("capsule.fill", .systemIndigo), enabled)]),
+                SettingsSection(CWL("BMS 显示内容"), footer: CWL("只显示已开启 BMS 并收到的有效读数。灵动岛优先显示第一个可用项目，展开可查看全部。"), rows)
+            ]
+        }
+    }
+
+    private func handlebarPreference(_ field: String) -> String {
+        "handlebarBluetooth.\(outputMode.rawValue).\(field)"
+    }
+
+    private func refreshHandlebarBluetooth() {
+        guard running, modeControl.selectedSegmentIndex == 1, outputMode != .zeehoAE6 else {
+            handlebarBluetooth.stop(); return
+        }
+        handlebarBluetooth.update(
+            volume: UserDefaults.standard.bool(forKey: handlebarPreference("volume")),
+            media: UserDefaults.standard.bool(forKey: handlebarPreference("media")))
+    }
+
+    private func handlebarPage() -> SettingsPageController {
+        page(CWL("车把按键（实验）")) { [unowned self] in
+            if outputMode == .zeehoAE6 {
+                return [SettingsSection(footer: CWL("当前档位使用极核仪表按键。上下键移动焦点，确认键选择，长按确认唤出 Siri。"), [])]
+            }
+            let volume = savedSwitch(handlebarPreference("volume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
+            let media = savedSwitch(handlebarPreference("media")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
+            return [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("设置按档位保存。连接蓝牙音频后，音量键单击移动、双击确认或返回；上一首和下一首在系统将媒体指令交给 CarWithin 时可移动焦点。"), [
+                .control(CWL("音量键控制"), icon: ("speaker.wave.2", .systemBlue), volume),
+                .control(CWL("上一首／下一首控制"), icon: ("forward.end", .systemBlue), media)
+            ])]
+        }
+    }
+
     fileprivate func vehiclePage() -> SettingsPageController {
         page(CWL("车辆名称与按钮")) { [unowned self] in
             var sections: [SettingsSection] = []
@@ -3773,7 +3896,7 @@ extension ReceiverViewController {
             case .zeehoSEPlus: name = "极核 AE4 SE+ 升级版 5/5.5 寸"
             case .qjSaisai450: name = outputMode.title
             case .zeehoAE4i: name = CWL("极核 AE4i Pro+ 6.2 寸（2048×968）")
-            case .zeehoAE6: name = CWL("极核 AE6 Pro / Max / Ultra 6.2 寸（2048×968）")
+            case .zeehoAE6: name = CWL("极核 AE6 Pro 6.2 寸（实验）（2048×968）")
             case .zeehoAE5i: name = "极核 AE5i Pro 6.2 寸（1024×600）"
             default: name = "极核 AE4 MAX2+ 6.2 寸"
             }
@@ -3988,6 +4111,7 @@ extension ReceiverViewController {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.refreshAirPlayPlaybackStatus()
+            self.refreshHandlebarBluetooth()
             self.log("当前声音路由：\(self.audioRouteDescription)")
             self.reloadVisibleSettings()
         }

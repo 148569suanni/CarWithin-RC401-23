@@ -1,6 +1,106 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "灵动岛与实时活动": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Dynamic Island and Live Activities"
+        }
+      }
+    }
+  },
+  "显示实时活动": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Show Live Activity"
+        }
+      }
+    }
+  },
+  "BMS 显示内容": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "BMS data to display"
+        }
+      }
+    }
+  },
+  "只显示已开启 BMS 并收到的有效读数。灵动岛优先显示第一个可用项目，展开可查看全部。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Only fresh readings from an enabled BMS are shown. The Dynamic Island uses the first available item. Expand it to see all selected readings."
+        }
+      }
+    }
+  },
+  "车把按键（实验）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Handlebar controls (experimental)"
+        }
+      }
+    }
+  },
+  "蓝牙车把按键": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Bluetooth handlebar control"
+        }
+      }
+    }
+  },
+  "当前档位使用极核仪表按键。上下键移动焦点，确认键选择，长按确认唤出 Siri。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This profile uses ZEEHO dashboard button events. Up and Down move focus, Confirm selects, and holding Confirm opens Siri."
+        }
+      }
+    }
+  },
+  "设置按档位保存。连接蓝牙音频后，音量键单击移动、双击确认或返回；上一首和下一首在系统将媒体指令交给 CarWithin 时可移动焦点。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Settings are saved per profile. On a Bluetooth audio route, volume presses move focus and double presses select or go back. Previous and Next move focus if iOS routes those commands to CarWithin."
+        }
+      }
+    }
+  },
+  "音量键控制": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Volume button control"
+        }
+      }
+    }
+  },
+  "上一首／下一首控制": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Previous and Next button control"
+        }
+      }
+    }
+  },
     "首驱5寸 H.264": {
       "extractionState": "manual",
       "localizations": {

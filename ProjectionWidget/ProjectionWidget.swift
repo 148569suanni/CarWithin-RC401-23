@@ -20,6 +20,9 @@ struct ProjectionWidget: Widget {
                 VStack(alignment: .leading) {
                     Text(label(context.state.phase)).font(.headline)
                     Text(context.attributes.output).lineLimit(1)
+                    if !context.isStale && !context.state.battery.isEmpty {
+                        Text(context.state.battery.joined(separator: " · ")).font(.caption)
+                    }
                 }
                 Spacer()
                 Text(context.attributes.startedAt, style: .timer)
@@ -33,12 +36,19 @@ struct ProjectionWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     Text(context.attributes.output).lineLimit(1)
+                    if !context.isStale && !context.state.battery.isEmpty {
+                        Text(context.state.battery.joined(separator: " · ")).font(.caption)
+                    }
                 }
             } compactLeading: {
                 Image(systemName: context.state.phase.symbol)
             } compactTrailing: {
-                Text(context.attributes.startedAt, style: .timer)
-                    .monospacedDigit().frame(width: 48)
+                if !context.isStale, let battery = context.state.battery.first {
+                    Text(battery).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                } else {
+                    Text(context.attributes.startedAt, style: .timer)
+                        .monospacedDigit().frame(width: 48)
+                }
             } minimal: {
                 Image(systemName: context.state.phase.symbol)
             }
