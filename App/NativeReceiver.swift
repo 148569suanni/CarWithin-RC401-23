@@ -95,6 +95,7 @@ final class NativeReceiver {
     var onListening: ((UInt16) -> Void)?
     var onControlConnected: (() -> Void)?
     var onVideo: ((Data, VideoCodec) -> Void)?
+    var onProjectionVideoReady: (() -> Void)?
     var onFirstBrowserVideo: (() -> Void)?
     private var receivedBrowserVideo = false
     var onAirPlayReady: ((UUID) -> Void)?
@@ -653,6 +654,8 @@ final class NativeReceiver {
                     }
                 }
                 if let nightMode { media.setNightMode(nightMode) }
+                var reportedProjectionVideo = false
+                let projectionVideoReady = onProjectionVideoReady
                 media.onVideo = { [weak self, weak media, weak state] data, codec in
                     guard let self, let media, !self.usesKoveVideoLifecycle || state?.media === media else { return }
                     #if DEBUG
@@ -661,6 +664,10 @@ final class NativeReceiver {
                         work: ProcessInfo.processInfo.systemUptime - diagnosticArrival) }
                     #endif
                     let keyframe = Self.containsRandomAccess(data, codec: codec)
+                    if keyframe, !reportedProjectionVideo, let projectionVideoReady {
+                        reportedProjectionVideo = true
+                        DispatchQueue.main.async { projectionVideoReady() }
+                    }
                     if keyframe, self.koveVideoSource.currentSource == nil || self.koveVideoSource.accepts(media.videoSourceID) {
                         self.keyframeArrived()
                     }
