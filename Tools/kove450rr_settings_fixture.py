@@ -54,7 +54,7 @@ code += '    func checkBrands() {\n' + brands + '''
         precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.kove450RR)
                      && kove[0].1.contains(.kove800XHard) && !kove[0].1.contains(.koveInstrument))
         precondition(brands.filter { $0.1.contains(.sundiroNS125LA) }.first?.0 == CWL("本田"))
-        precondition(brands.filter { $0.1.contains(.zxmoto25) }.first?.0 == CWL("张雪"))
+        precondition(brands.filter { $0.0 == CWL("张雪") }.map { $0.1 } == [[.zxmoto820r, .zxmoto25, .zxmoto26]])
         precondition(brands.filter { $0.0 == CWL("首驱") }.map { $0.1 } == [[.shouqu, .shouqu5, .shouqu5JPEG, .shouqu62]])
     }
     func verify() {
@@ -64,7 +64,7 @@ code += '    func checkBrands() {\n' + brands + '''
             .kove450Rally, .kove800X, .shouqu, .zeehoAE4i, .koveInstrument, .zxmoto25, .zxmoto26, .ns150la,
             .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zeehoAE5i, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR,
             .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2,
-            .kove800XHard, .shouqu5, .shouqu62, .shouqu5JPEG]
+            .kove800XHard, .shouqu5, .shouqu62, .shouqu5JPEG, .zxmoto820r, .zeehoAE6]
         for (id, expected) in known.enumerated() {
             precondition(expected.rawValue == id)
             if expected == .koveInstrument {
@@ -81,6 +81,7 @@ code += '    func checkBrands() {\n' + brands + '''
             precondition(HeadUnitOutput.menuOrder.filter { $0 == expected }.count == 1)
         }
         checkBrands()
+        precondition(HeadUnitOutput.zxmoto820r.eylink && !HeadUnitOutput.zxmoto25.eylink && !HeadUnitOutput.zxmoto26.eylink)
         precondition(HeadUnitOutput.kove450RR.motorcycleProfile?.transport == .erya)
         precondition(HeadUnitOutput.kove800XHard.motorcycleProfile == .kove800XHard)
         precondition(HeadUnitOutput.shouqu5JPEG.motorcycleProfile == .shouqu5JPEG)
