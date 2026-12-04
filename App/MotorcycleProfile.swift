@@ -3,7 +3,7 @@ import Foundation
 /// Stable IDs are saved independently of menu order.
 enum MotorcycleProfile: String, CaseIterable {
     case cfmoto700MT, cfmoto800MT, cfmoto675SRR, benelliTRK, vogeDS800X, zontes368E, zontes368G, zontes703RR, qjSRT550
-    case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, ns150gx25
+    case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, ns150gx25, wuyangNWG150
     case zongshenRT150E, kove450RRManIsland2, shouqu5, shouqu62, shouqu5JPEG
 
     case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
@@ -33,6 +33,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .ns150la: "新大洲本田 NS150LA",
             .sundiroNS125LA: "本田 NS125LA 5 寸",
             .ns150gx25: "NS150GX（25 款）",
+            .wuyangNWG150: "五羊本田 NWG150",
             .zongshenRT150E: "赛科龙 RT150E 5 寸",
             .kove650: "凯越 650", .qjSaisai600RS: "钱江 26 款赛 600RS 竞技版",
             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
@@ -43,6 +44,7 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var menuTitle: String { self == .shouqu || self == .kove625X || self == .ns150gx25 ? title : title + CWL("（实验）") }
     var width: Int {
+        if self == .wuyangNWG150 { return 1024 }
         if self == .kove800XHard { return 592 }
         if self == .shouqu5JPEG { return 800 }
         if let shouquVideoSize { return shouquVideoSize.width }
@@ -50,6 +52,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
     }
     var height: Int {
+        if self == .wuyangNWG150 { return 600 }
         if self == .kove800XHard { return 800 }
         if self == .shouqu5JPEG { return 480 }
         if let shouquVideoSize { return shouquVideoSize.height }
@@ -92,6 +95,9 @@ enum MotorcycleProfile: String, CaseIterable {
         }
     }
     var instructions: String {
+        if self == .wuyangNWG150 {
+            return CWL("停车后打开仪表手机互联页面，让 iPhone 加入 NWG150- 开头的仪表 Wi-Fi，结束五羊本田 App 的投屏后，在这里启动 CarPlay。源画面为 1024×600，持续出画和延迟仍待实车复测。")
+        }
         if self == .kove800XHard { return CWL("加入仪表 Wi-Fi 后启动 CarPlay，再按仪表 ESC 键进入投屏页。使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。") }
         if self == .kove450RRManIsland2 {
             return CWL("请停车并退出凯越官方 App，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 为 192.168.13.1，视频端口为 11111，控制端口为 11113。请使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。如投屏异常中断，请重新启动 CarPlay。")
@@ -126,6 +132,11 @@ enum MotorcycleProfile: String, CaseIterable {
         return text
     }
     var pxcProfile: CfmotoProfile {
+        if self == .wuyangNWG150 {
+            return .init(width: width, height: height, fps: 30, bitrate: 4_000_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .ns150la,
+                         acknowledgesInstrumentLog: true, requiresFreshVideoAfterCodecFailure: true)
+        }
         if self == .zongshenRT150E {
             return .init(width: 480, height: 720, fps: 24, bitrate: 4_194_304,
                          label: title, discoversEasyConn: true, pxcVariant: .ns125la,

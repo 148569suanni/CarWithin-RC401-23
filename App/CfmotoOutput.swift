@@ -20,6 +20,8 @@ struct CfmotoProfile: Equatable {
 
     var discoversEasyConn = false
     var pxcVariant: PxcConnection.Variant = .standard
+    var acknowledgesInstrumentLog = false
+    var requiresFreshVideoAfterCodecFailure = false
     /// 覆盖探测/身份回包里的 packageName（部分亿连车机只认特定包名）。
     var packageOverride: String? = nil
 
@@ -110,6 +112,9 @@ final class CfmotoOutput {
         private var parameters = VideoParameterSets(codec: .h264)
         private var waitingForIDR = true
         private var latest: CVPixelBuffer?
+        private var usesFreshVideoRecovery: Bool {
+            profile.pxcVariant == .ns150gx25 || profile.requiresFreshVideoAfterCodecFailure
+        }
         private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
         private var lastKeyframe = -Double.infinity
         private var lastCodecFailure = -Double.infinity
@@ -158,6 +163,7 @@ final class CfmotoOutput {
                                              identityProvider: identityProvider,
                                              discoversEasyConn: profile.discoversEasyConn,
                                              variant: profile.pxcVariant,
+                                             acknowledgesInstrumentLog: profile.acknowledgesInstrumentLog,
                                              packageOverride: profile.packageOverride, log: onLog)
                     guard installConnection(conn) else { break }
                     do {
@@ -180,13 +186,13 @@ final class CfmotoOutput {
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
                         let respondsToEveryPull = profile.pxcVariant.respondsToEveryPull
-                        let waivablePullDelay = profile.pxcVariant == .ns150gx25
+                        let usesPacedFrameReplies = usesFreshVideoRecovery
                         let interval = 1.0 / Double(effectiveFps)
                         while active {
                             try conn.checkHealth()
                             if respondsToEveryPull { try conn.waitForH264Request() }
                             let ready = queue.sync { latest != nil }
-                            if waivablePullDelay {
+                            if usesPacedFrameReplies {
                                 if !ready {
                                     try conn.sendEmptyFrame()
                                     continue
@@ -353,7 +359,10 @@ final class CfmotoOutput {
                     var picture: [Data] = []
                     for unit in try AnnexB.units(in: data) {
                         if VideoCodec.h264.parameterSet(unit) != nil {
-                            if parameters.absorb(unit) { waitingForIDR = true }
+                            if parameters.absorb(unit) {
+                                waitingForIDR = true
+                                discardStaleFrame()
+                            }
                         } else { picture.append(unit) }
                     }
                     if waitingForIDR {
@@ -388,6 +397,7 @@ final class CfmotoOutput {
                     decoder = nil
                     lock.withLock { decoded = nil; decodeError = nil }
                     waitingForIDR = true
+                    discardStaleFrame()
                     logCodecFailure("解码", error)
                     requestKeyframe()
                 }
@@ -426,10 +436,20 @@ final class CfmotoOutput {
                     encoder = nil
                     lastKeyframe = -.infinity
                     lock.withLock { encoded = nil }
+                    if discardStaleFrame() { requestKeyframe() }
                     logCodecFailure("编码", error)
                     return nil
                 }
             }
+        }
+
+        @discardableResult
+        private func discardStaleFrame() -> Bool {
+            guard usesFreshVideoRecovery, latest != nil else { return false }
+            latest = nil
+            lastKeyframe = -.infinity
+            onLog("\(profile.label) 已停止发送旧画面，等待新帧")
+            return true
         }
 
         private func fittedImage(_ image: CVPixelBuffer) throws -> CVPixelBuffer {

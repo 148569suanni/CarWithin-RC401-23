@@ -43,6 +43,7 @@ final class PxcConnection: @unchecked Sendable {
         static let queryTime: UInt32 = 0x10450
         static let updateNotice: UInt32 = 0x104a0
         static let queryWeather: UInt32 = 0x10630
+        static let instrumentLog: UInt32 = 0x10780
         static let clientInfoAck: UInt32 = 0x10040
         static let switchFront: UInt32 = 0x201d0
         static let heartbeat: UInt32 = 0x70000000
@@ -64,6 +65,7 @@ final class PxcConnection: @unchecked Sendable {
     private let packageOverride: String?
     private let discoversEasyConn: Bool
     private let variant: Variant
+    private let acknowledgesInstrumentLog: Bool
     private let phone: TailingPhoneInfo
     private let dashboard: String
     private let identityProvider: () throws -> TailingIdentity
@@ -89,11 +91,13 @@ final class PxcConnection: @unchecked Sendable {
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          discoversEasyConn: Bool = false,
          variant: Variant = .standard,
+         acknowledgesInstrumentLog: Bool = false,
          packageOverride: String? = nil,
          log: @escaping (String) -> Void) {
         self.packageOverride = packageOverride
         self.discoversEasyConn = discoversEasyConn
         self.variant = variant
+        self.acknowledgesInstrumentLog = acknowledgesInstrumentLog
         self.localIP = localIP
         self.targetIP = targetIP
         self.phone = phone
@@ -413,6 +417,9 @@ final class PxcConnection: @unchecked Sendable {
             log("\(dashboard) 收到 0x000104a0，已回复空确认 0x000104a1")
         case Command.queryTime where variant.usesWakeProbe:
             try reply(socket, request, payload: Self.timePayload())
+        case Command.instrumentLog where acknowledgesInstrumentLog:
+            try socket.write(TailingProtocol.control(request.command &+ 1, identifier: request.identifier))
+            log("\(dashboard) 已确认仪表运行日志（0x00010781）")
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
