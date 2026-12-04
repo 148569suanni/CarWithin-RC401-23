@@ -62,10 +62,11 @@ struct SupporterDirectory: Codable {
             Contributor(name: "CoolTian20", contribution: "赛科龙 RT150E 竖屏档位", category: "code", github: "CoolTian20"),
             Contributor(name: "shado1111w", contribution: "极核 AE5i Pro 6.2 寸档位", category: "code", github: "shado1111w"),
             Contributor(name: "xxjtong", contribution: "凯越 800X 硬汉仪表适配源码与实车测试", category: "code", github: "xxjtong"),
-            Contributor(name: "qwer2y", contribution: "凯越 450RR 曼岛Ⅱ H.264 适配与实车测试", category: "code", github: "qwer2y"),
+            Contributor(name: "qwer2y", contribution: "凯越 450RR 曼岛Ⅱ H.264 适配、断线恢复与实车测试", category: "code", github: "qwer2y"),
             Contributor(name: "jm9h5z47tm-dev", contribution: "极核 AE4i Pro+ 握手修复与 AE6 Pro 车把按键实测", category: "code", github: "jm9h5z47tm-dev"),
             Contributor(name: "Leon", contribution: "提供 10 个实验仪表档位的适配源码", category: "code"),
-            Contributor(name: "XiAn-JackMa", contribution: "车把音量键映射、自动拨回与春风 150SCF 实测", category: "code", github: "XiAn-JackMa")
+            Contributor(name: "XiAn-JackMa", contribution: "车把音量键映射、自动拨回与春风 150SCF 实测", category: "code", github: "XiAn-JackMa"),
+            Contributor(name: "JerryFake", contribution: "张雪 820R 仪表适配与实车测试", category: "code", github: "JerryFake")
         ]
         return bundled + contributors.filter { person in
             !bundled.contains { $0.name == person.name || (person.github != nil && $0.github == person.github) }
