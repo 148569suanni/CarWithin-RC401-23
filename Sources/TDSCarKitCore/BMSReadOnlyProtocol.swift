@@ -2,24 +2,6 @@
 // Source pinned to 6bbb5d64ef823385df5f5b8dd54580594a604ba5. See LICENSES/maibms-MIT.txt.
 import Foundation
 
-struct BMSBytes {
-    let b: [UInt8]
-    init(_ b: [UInt8]) { self.b = b }
-    func u8(_ i: Int) -> Int { Int(b[i]) }
-    func le16(_ i: Int) -> Int { u8(i) | u8(i + 1) << 8 }
-    func be16(_ i: Int) -> Int { u8(i) << 8 | u8(i + 1) }
-    func le32(_ i: Int) -> UInt32 { UInt32(le16(i)) | UInt32(le16(i + 2)) << 16 }
-    func be32(_ i: Int) -> UInt32 { UInt32(be16(i)) << 16 | UInt32(be16(i + 2)) }
-    func li16(_ i: Int) -> Int { Int(Int16(bitPattern: UInt16(le16(i)))) }
-    func bi16(_ i: Int) -> Int { Int(Int16(bitPattern: UInt16(be16(i)))) }
-    func li32(_ i: Int) -> Int { Int(Int32(bitPattern: le32(i))) }
-    func bi32(_ i: Int) -> Int { Int(Int32(bitPattern: be32(i))) }
-    func float(_ i: Int) -> Double { Double(Float(bitPattern: le32(i))) }
-    func text(_ i: Int, _ count: Int) -> String {
-        String(bytes: b[i..<min(b.count, i + count)].prefix { $0 != 0 }.filter { (32...126).contains($0) }, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? ""
-    }
-}
-
 /// Main-queue session engine. One request in flight; no setters, calibration or MOS commands.
 public final class BMSReadOnlyProtocol {
     public let family: BMSFamily
