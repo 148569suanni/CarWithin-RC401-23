@@ -49,7 +49,8 @@ final class ANTBMSController: NSObject {
     private let bmsStatus = StatusLabel()
     private let bmsDetails = StatusLabel()
     private let bmsLiveSummary = BMSLiveSummaryView()
-    private var bmsDeviceList: [UUID] = []
+    private weak var bmsDevicePage: SettingsPageController?
+    private var bmsDeviceList: [BMSScanResults.Device] = []
 
     override init() {
         super.init()
@@ -225,7 +226,10 @@ final class ANTBMSController: NSObject {
             if sample.uptime - lastBMSSaveUptime >= 15 {
                 checkpointBMSSession(completed: false)
                 lastBMSSaveUptime = sample.uptime
-                if settingsVisible { reloadVisibleSettings() }
+                if settingsVisible, let visible = rootPage?.navigationController?.topViewController,
+                   visible !== bmsDevicePage {
+                    reloadVisibleSettings()
+                }
             }
         }
         bmsOverlay.update(enabled: bmsEnabledSwitch.isOn && bmsOverlaySwitch.isOn, reading: reading, status: bmsClient.status,
@@ -263,13 +267,21 @@ final class ANTBMSController: NSObject {
                                  aspectRatio: aspectRatio, family: bmsClient.selectedFamily)
         }
         bmsCardPreviewStatus.text = reading == nil ? "示例数据 · 当前没有实时读数" : "实时数据 · " + bmsClient.selectedFamily.title
-        let ids = bmsClient.devices.map(\.id)
         let key = "\(bmsClient.selectedID?.uuidString ?? "")|\(bmsClient.selectedFamily.rawValue)|\(bmsClient.isConfirmingSelection)|\(reading != nil)|\(bmsClient.isScanning)"
-        if ids != bmsDeviceList || key != bmsStructureKey {
-            bmsStructureKey = key
-            bmsDeviceList = ids
+        if let picker = bmsDevicePage, picker.navigationController?.topViewController === picker {
+            guard !picker.tableView.isTracking, !picker.tableView.isDragging,
+                  !picker.tableView.isDecelerating else { return }
+            let devices = bmsClient.found.devices
+            if key != bmsStructureKey || devices != bmsDeviceList {
+                bmsDeviceList = devices
+                picker.reload()
+            } else {
+                picker.refreshDetails()
+            }
+        } else if key != bmsStructureKey {
             reloadVisibleSettings()
         }
+        bmsStructureKey = key
     }
     func settingsPage() -> SettingsPageController {
         let root = page("电池与 BMS") { [unowned self] in
@@ -313,7 +325,7 @@ final class ANTBMSController: NSObject {
     }
 
     private func bmsDevicesPage() -> SettingsPageController {
-        page("BMS 连接设备") { [unowned self] in
+        let picker = page("BMS 连接设备") { [unowned self] in
             var sections = [SettingsSection("当前设备", [
                 .info("已记住的设备", self.bmsClient.selectedName),
                 .note(self.bmsStatus)
@@ -337,11 +349,15 @@ final class ANTBMSController: NSObject {
                     self.reloadVisibleSettings()
                 }
             ]))
-            let devices = self.bmsClient.devices.map { device in
-                var row = SettingsRow.action(device.name, detail: { "\(device.rssi) dBm" }) { [unowned self] in
+            let devices = self.bmsClient.found.devices.map { device in
+                let family = self.bmsClient.suggestedFamily(for: device.id)?.title ?? CWL("通用蓝牙串口 · 请选择实际板型")
+                var row = SettingsRow.action(device.name ?? CWL("未命名设备")) { [unowned self] in
                     self.chooseBMSFamily(for: device.id)
                 }
-                row.subtitle = { device.family?.title ?? CWL("通用蓝牙串口 · 请选择实际板型") }
+                row.subtitle = { [weak self] in
+                    guard let rssi = self?.bmsClient.found.signalStrength[device.id] else { return family }
+                    return "\(family) · \(rssi) dBm"
+                }
                 row.checked = { [weak self] in self?.bmsClient.savedID == device.id }
                 return row
             }
@@ -349,6 +365,8 @@ final class ANTBMSController: NSObject {
                 devices.isEmpty ? [.info("暂无设备", "点击上方扫描")] : devices))
             return sections
         }
+        bmsDevicePage = picker
+        return picker
     }
 
     private func bmsFamilyPage() -> SettingsPageController {
@@ -387,7 +405,7 @@ final class ANTBMSController: NSObject {
     }
 
     private func chooseBMSFamily(for id: UUID) {
-        let suggested = bmsClient.devices.first { $0.id == id }?.family
+        let suggested = bmsClient.suggestedFamily(for: id)
         let controller = page("选择电池设备类型") { [unowned self] in
             var sections: [SettingsSection] = []
             for category in BMSFamily.Category.allCases {
