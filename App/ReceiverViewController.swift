@@ -3713,14 +3713,21 @@ extension ReceiverViewController {
         "handlebarBluetooth.\(outputMode.rawValue).\(field)"
     }
 
+    private var handlebarMapping: HandlebarBluetoothControl.Mapping {
+        let defaults = UserDefaults.standard
+        if let raw = defaults.object(forKey: handlebarPreference("mapping")) as? Int,
+           let mapping = HandlebarBluetoothControl.Mapping(rawValue: raw) { return mapping }
+        return defaults.bool(forKey: handlebarPreference("singleTapActions")) ? .confirmBack : .navigation
+    }
+
     private func refreshHandlebarBluetooth() {
         guard running, modeControl.selectedSegmentIndex == 1, outputMode != .zeehoAE6 else {
             handlebarBluetooth.stop(); return
         }
         handlebarBluetooth.update(
             volume: UserDefaults.standard.bool(forKey: handlebarPreference("volume")),
-            singleTapActions: UserDefaults.standard.bool(forKey: handlebarPreference("singleTapActions")),
-            restoreVolume: UserDefaults.standard.bool(forKey: handlebarPreference("restoreVolume")),
+            mapping: handlebarMapping,
+            restoreVolume: UserDefaults.standard.object(forKey: handlebarPreference("restoreVolume")) as? Bool ?? true,
             host: view)
     }
 
@@ -3730,14 +3737,24 @@ extension ReceiverViewController {
                 return [SettingsSection(footer: CWL("当前档位使用极核仪表按键。上下键移动焦点，确认键选择，长按确认唤出 Siri。"), [])]
             }
             let volume = savedSwitch(handlebarPreference("volume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
-            let restore = savedSwitch(handlebarPreference("restoreVolume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
-            let single = savedSwitch(handlebarPreference("singleTapActions")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
+            let restore = savedSwitch(handlebarPreference("restoreVolume"), defaultValue: true) { [weak self] _ in
+                self?.refreshHandlebarBluetooth()
+            }
+            let choices = HandlebarBluetoothControl.Mapping.allCases
+            let mappingKey = handlebarPreference("mapping")
+            let mapping = ChoiceMenu(items: choices.map(\.title), wrapsTitle: true)
+            mapping.selectedSegmentIndex = choices.firstIndex(of: handlebarMapping) ?? 0
+            mapping.addAction(UIAction { [weak self, weak mapping] _ in
+                guard let mapping, choices.indices.contains(mapping.selectedSegmentIndex) else { return }
+                UserDefaults.standard.set(choices[mapping.selectedSegmentIndex].rawValue, forKey: mappingKey)
+                self?.refreshHandlebarBluetooth()
+            }, for: .valueChanged)
             let slider = MPVolumeView()
             slider.showsRouteButton = false
             slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
-            return [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("音量键单击移动焦点，双击确认或返回。开启单击确认／返回后，音量＋确认，音量－返回。设置按档位保存。"), [
+            return [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("经典模式单击移动焦点，双击确认或返回。使用单击模式时，音量＋执行所选动作，音量－返回。设置按档位保存。"), [
                 .control(CWL("音量键控制"), icon: ("speaker.wave.2", .systemBlue), volume),
-                .control(CWL("单击确认／返回"), icon: ("checkmark.circle", .systemBlue), single),
+                .control(CWL("按键映射"), icon: ("checkmark.circle", .systemBlue), mapping),
                 .control(CWL("音量自动拨回"), icon: ("arrow.uturn.backward.circle", .systemBlue), restore)
             ]), SettingsSection(CWL("系统音量"), footer: CWL("启用自动拨回时沿用当前音量。若已到 0% 或 100%，向内调约两档，按键后回到该音量。需要手动调音量时，先关闭自动拨回。"), [.view(slider)])]
         }

@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "单击上下／双击确认返回": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Tap to navigate / Double-tap to select or go back"
+        }
+      }
+    }
+  },
+  "单击 Siri／返回": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Tap for Siri / Back"
+        }
+      }
+    }
+  },
+  "经典模式单击移动焦点，双击确认或返回。使用单击模式时，音量＋执行所选动作，音量－返回。设置按档位保存。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "In classic mode, tap to move focus and double-tap to select or go back. In single-press modes, Volume Up performs the selected action and Volume Down goes back. Settings are saved per profile."
+        }
+      }
+    }
+  },
   "音量自动拨回": {
     "localizations": {
       "en": {

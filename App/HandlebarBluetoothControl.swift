@@ -6,6 +6,18 @@ import UIKit
 
 @MainActor
 final class HandlebarBluetoothControl {
+    enum Mapping: Int, CaseIterable {
+        case navigation, confirmBack, siriBack
+
+        var title: String {
+            switch self {
+            case .navigation: CWL("单击上下／双击确认返回")
+            case .confirmBack: CWL("单击确认／返回")
+            case .siriBack: CWL("单击 Siri／返回")
+            }
+        }
+    }
+
     var onControl: ((CarPlayControl) -> Void)?
     var onLog: ((String) -> Void)?
 
@@ -27,14 +39,14 @@ final class HandlebarBluetoothControl {
     private var volumeWrite: VolumeWrite?
     private let boundaryStep: Float = 0.125
     private var volumeObservation: NSKeyValueObservation?
-    private var singleTapActions = false
+    private var mapping: Mapping = .navigation
     private var pendingVolumeTap: (up: Bool, work: DispatchWorkItem)?
 
-    func update(volume: Bool, singleTapActions: Bool, restoreVolume: Bool, host: UIView) {
-        if self.singleTapActions != singleTapActions {
+    func update(volume: Bool, mapping: Mapping, restoreVolume: Bool, host: UIView) {
+        if self.mapping != mapping {
             pendingVolumeTap?.work.cancel()
             pendingVolumeTap = nil
-            self.singleTapActions = singleTapActions
+            self.mapping = mapping
         }
         guard volume else { stop(); return }
         let outputs = audio.currentRoute.outputs
@@ -147,9 +159,15 @@ final class HandlebarBluetoothControl {
     }
 
     private func handleVolumeTap(up: Bool) {
-        if singleTapActions {
+        switch mapping {
+        case .confirmBack:
             onControl?(up ? .select : .back)
             return
+        case .siriBack:
+            onControl?(up ? .siri : .back)
+            return
+        case .navigation:
+            break
         }
         if let previous = pendingVolumeTap {
             previous.work.cancel()
