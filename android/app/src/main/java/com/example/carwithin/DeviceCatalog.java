@@ -13,6 +13,9 @@ public final class DeviceCatalog {
     public static boolean zeehoCandidate(String name) {
         return name!=null && name.matches("ZEEHO-[A-Fa-f0-9]{6}");
     }
+    public static boolean shouquCandidate(String name) {
+        return name != null && name.matches("(?i)(?:DIRECT-)?WJMT_.+");
+    }
     public static boolean tailingCandidate(String name) {
         return name!=null && name.matches("TL-DASH-[A-Fa-f0-9]{6}");
     }
