@@ -1,45 +1,24 @@
-# 豪爵 UFR150 VVL 适配记录（实验）
+# 豪爵 UFR150 VVL 适配记录
 
-最后更新：2026-12-02 · 基线：上游 1.0.7 (19) + UFR 改动
+2026-12-04 的本地候选基于 CarWithin 1.0.9（21）。作者曾用原 PR 在仪表上投出 800×384 H.264，并验证过导航播报。当前候选沿用较早的独立档实现，仍需在实车上复测持续导航和断线恢复。
 
-仓库版本号保持上游 `1.0.7 (19)`；本地测试包的 `1.0.7 (20)` 只在打包时注入，
-不写入 `App/Info.plist`，避免功能补丁替维护者决定发布版本。
-
-## 状态
-
-- CarPlay 投屏：可用（800×384 H.264，PXC EasyConn）。
-- 导航 101 声道：可用。
-- 媒体 102 声道：**本机同机 CarPlay 场景不可用，已停止继续适配**。
-- 车把按键：**仪表不通过 PXC 转发，已停止**。
-
-## UFR 参数
+## 候选档位
 
 | 项 | 值 |
 |---|---|
-| 菜单 | 豪爵 UFR150 VVL（实验），`rawValue` 追加在末尾 |
-| PXC 变体 | `.standard`（TailingIdentity / RSA2048） |
-| 探测/身份包名 | `com.steelmate.hjcnmoto` |
-| 画面 | 800×384 @30 FPS / 4 Mbit/s（以 `configCapture` 协商为准） |
-| 音频能力 | 强制开启（`audioRequiredForInstrument`） |
-| 声音输出 | 由 iPhone 输出 |
+| 菜单 | 豪爵 → 豪爵 UFR150 VVL（实验），保存编号 53 |
+| PXC 变体 | `.ufr150vvl`（TailingIdentity / RSA2048） |
+| 探测与身份包名 | `com.steelmate.hjcnmoto` |
+| 画面 | 800×384，目标 30 FPS，实际按仪表协商 |
+| 声音 | 沿用主线 iPhone 或蓝牙声音路由 |
 
-## 边界整理
+只在豪爵档确认仪表的 `0x107a0` 和 `0x10630` 命令，并启用最多六帧的独立待发队列。该档保留既有的音频能力声明，原始 PR 的通用播放器重构和共享应答改动留在原提交中。
 
-- `PxcProfile` / `PxcVideoOutput` 为通用 EasyConn/PXC 类型；
-- 春风 5 寸/6.2 寸预设移到 `CfmotoPresets`；
-- UFR 不再修改“Cfmoto”命名类型，只通过 `MotorcycleProfile.pxcProfile` 提供参数。
+复测时让 iPhone 加入仪表热点并打开仪表互联页面。确认首次出画、开始导航时画面更新、导航播报、启动时已有音乐的行为，以及停止后重新启动。
 
-## 已合入的协议修复
+来源 [#138](https://github.com/xmz28/CarWithin/pull/138)。
 
-1. **PXC 通用应答**：SN 校验后 UFR 会发 `0x107a0`、`0x10630`；现在对非 NS150LA 的
-   未知偶数命令回 `cmd+1` 空确认，仪表才会发 `0x0010` 媒体配置。
-2. **包名**：`CfmotoProfile.clientPackage`，UFR 使用 `com.steelmate.hjcnmoto`。
-3. **视频帧按序队列**：不再只保留最新一帧；最多缓存 6 帧，积压时清空并请求关键帧，
-   避免 P 帧参考链断裂导致花屏；关键帧由 `H264Encoder` 自动拼 SPS/PPS。
-4. **共享音频输出**：100/101/102 共用一套 `AVAudioEngine`/mixer/路由，避免每个流
-   各自决定 session/route。CarPlay 的 `duckAudio` / `unduckAudio` 目前不处理。
-
-## 媒体 102 为什么不可用
+## 原作者的媒体 102 实测
 
 实测四组组合（playback / 禁 speechRecognition 麦克风）：
 
@@ -55,23 +34,7 @@
 路由可选，因此**媒体声道分离、媒体滑杆、duck 在本机场景无法成立**。实验开关和
 duck/角色代码均已移除。
 
-## 车把按键为什么不做
+## 原作者的车把按键实测
 
 回显 `supportFunction=2` 后按上/下/右/左，PXC 控制通道仍没有任何 `0x0003xxxx` 帧；
 仪表把车把键留在本地，不通过 PXC 暴露给手机。没有官方 App 抓包/协议时无法接管。
-
-## 测试包
-
-- `.build/dist/CarWithin-1.0.7-UFR-test-unsigned.ipa`（本地测试包，不提交仓库）
-- arm64，Xcode 26.3 / iOS SDK 26.2
-- SHA-256：`bee781a0f3b6fbfc1ac91f85a4d813bb05bf0f14c05be16603bcb761c5015b03`
-- 工程不引用 `App/BundledIdentity/*`；本地打包时把 `certificate.p7b` / `leaf.cer` / `private.x963` 拷进 `.app`，再压缩成 IPA。
-- 版本号在打包时注入，仓库保持 `1.0.7 (19)`；测试包沿用 `1.0.7`，只把构建号加一，
-  避免和正式版混淆：
-  `/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.7" -c "Set :CFBundleVersion 20" Payload/TDSCarKit.app/Info.plist`
-- 包内已含三项身份文件；源码保持干净，公开仓库不包含私钥。
-- 未签名；用现有签名工具签。
-
-## 本地隔离候选
-
-车型档位使用保存编号 46，保留 35–44 供已有的十个实验档使用。豪爵专用的 PXC 应答和画面队列随档位启用。此候选沿用主线音频路由与其他 PXC 档位行为，作者实车结果针对原 PR 版本。
