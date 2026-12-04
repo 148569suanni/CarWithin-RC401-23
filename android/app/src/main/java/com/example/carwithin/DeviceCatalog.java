@@ -8,7 +8,7 @@ public final class DeviceCatalog {
     }
     public static boolean ninebotFiveCandidate(String name) {
         return ninebotCandidate(name) ||
-                (name != null && name.matches("(?i)(?:DIRECT-)?c7[A-Za-z0-9]+"));
+                (name != null && name.matches("(?i)(?:(?:DIRECT-)?c7[A-Za-z0-9]+|DIRECT-082g[A-Za-z0-9]{8})"));
     }
     public static boolean zeehoCandidate(String name) {
         return name!=null && name.matches("ZEEHO-[A-Fa-f0-9]{6}");
