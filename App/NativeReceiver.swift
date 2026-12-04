@@ -662,6 +662,9 @@ final class NativeReceiver {
                             self.motorcycle.start(localAddress: configuration.address, targetAddress: target,
                                 device: nil, profile: .kove450RRManIsland2,
                                 eryaVideoPort: configuration.eryaVideoPort, eryaControlPort: configuration.eryaControlPort,
+                                koveContext: Kove450RRRecovery.context(local: configuration.address,
+                                    wifiAddress: ReceiverConfiguration.wifiIPv4Address,
+                                    sourceCurrent: { [lease = self.koveVideoSource] in lease.isCurrent(token) }),
                                 onState: { [weak self] message in
                                     guard let self, self.koveVideoSource.isCurrent(token) else { return }
                                     self.onMotorcycleState?(message)
@@ -674,7 +677,7 @@ final class NativeReceiver {
                                 })
                         } else if let token = self.koveVideoSource.end(source) {
                             self.keyframeWantedSince = nil; self.keyframeLastSent = nil
-                            self.motorcycle.stop()
+                            self.motorcycle.stop(koveReason: "CarPlay source ended")
                             self.log("KOVE450RR source video ended; closed cluster sockets and discarded cached picture")
                             DispatchQueue.main.async { [weak self] in
                                 guard let self, self.koveVideoSource.isCurrent(token) else { return }
