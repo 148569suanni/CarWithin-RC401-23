@@ -11,7 +11,7 @@ private final class Box<T>: @unchecked Sendable {
     func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
 }
 enum PxcConnection {
-    enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS }
+    enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, voge250RR }
 }
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
@@ -27,7 +27,7 @@ final class ThinkerRideBLE {
 }
 @main struct MotorcycleProtocolTests {
     static func main() throws {
-        try expect(MotorcycleProfile.allCases.count == 32, "profile list")
+        try expect(MotorcycleProfile.allCases.count == 34, "profile list")
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
         let ns150gx = MotorcycleProfile.ns150gx25.pxcProfile
@@ -37,8 +37,15 @@ final class ThinkerRideBLE {
         let rt150e = MotorcycleProfile.zongshenRT150E.pxcProfile
         try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.pxcVariant == .ns125la && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E], "PXC package override is exclusive to RT150E")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .qjSaisai600RS, .kove800XEasyConn],
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .qjSaisai600RS, .kove800XEasyConn, .voge250RR],
                    "only known profiles use nonstandard PXC variants")
+        let voge = MotorcycleProfile.voge250RR
+        try expect(voge.transport == .easyConn && voge.pxcProfile.pxcVariant == .voge250RR
+                   && voge.width == 800 && voge.height == 480, "250RR uses its own PXC profile")
+        let package = "net.easyconn.carman.neutral"
+        let hex = package.utf8.map { String(format: "%02x", $0) }.joined()
+        try expect(EasyConnDiscovery.vogeTXTValue(Data(hex.utf8)) == package
+                   && EasyConnDiscovery.vogeTXTValue(Data("10930".utf8)) == "10930", "250RR mDNS TXT values")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove625X.menuTitle == MotorcycleProfile.kove625X.title, "verified 625X menu title")
         try expect(MotorcycleProfile.kove450RRManIsland2.menuTitle == MotorcycleProfile.kove450RRManIsland2.title + CWL("（实验）"), "isolated 450RR candidate retains experimental suffix")

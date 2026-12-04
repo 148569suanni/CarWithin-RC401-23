@@ -178,6 +178,94 @@ struct TailingTests {
         print("PASS: NS150LA wake cancellation")
     }
 
+    static func voge250RRSession() throws {
+        let address = "127.0.0.1"
+        let listener = try TailingSocket.listening(localIP: address, port: 10930)
+        defer { listener.close() }
+        let identity = try TailingIdentity.generate()
+        let phone = TailingPhoneInfo(package: "test", versionCode: 1, model: "iPhone", systemVersion: "test",
+                                     width: 800, height: 480, rotation: 1)
+        let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "250RR",
+                                       identityProvider: { identity }, variant: .voge250RR, log: { _ in })
+        defer { connection.close() }
+        let started = DispatchSemaphore(value: 0)
+        let result = Box<Result<Void, Error>?>(nil)
+        DispatchQueue.global().async {
+            result.set(Result { try connection.start() })
+            started.signal()
+        }
+        let probe = try acceptNS150LAProbe(listener, address: address)
+        defer { probe.close() }
+        let hello = try TailingProtocol.readControl { try probe.readExactly($0, timeout: 2) }
+        try expect(hello.command == 0x70000010 && TailingProtocol.object(hello.payload)["phoneType"] as? String == "Android", "250RR probe")
+        try probe.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": true])))
+
+        func connect(_ port: UInt16) throws -> TailingSocket {
+            let socket = try TailingSocket.create()
+            try socket.connect(localIP: address, remoteIP: address, port: port)
+            return socket
+        }
+        let control = try connect(10922)
+        let media = try connect(10921)
+        let video = try connect(10920)
+        defer { control.close(); media.close(); video.close() }
+
+        func readControl(_ command: UInt32, from socket: TailingSocket) throws -> TailingProtocol.Control {
+            for _ in 0..<4 {
+                let response = try TailingProtocol.readControl { try socket.readExactly($0, timeout: 2) }
+                if response.command == command { return response }
+                try expect(response.command == 0x70000000, "unexpected 250RR control message")
+            }
+            throw TestError.failed("250RR control response absent")
+        }
+        try control.write(TailingProtocol.control(0x10010, identifier: 41, payload: TailingProtocol.json(["HUID": "fixture"])))
+        let info = try readControl(0x10011, from: control)
+        try expect(info.identifier == 41 && TailingProtocol.object(info.payload)["phoneOs"] as? String == "iOS", "250RR iOS identity")
+        try control.write(TailingProtocol.control(0x103e0, identifier: 42, payload: TailingProtocol.json(["sn": "fixture"])))
+        try expect(try readControl(0x103e1, from: control).identifier == 42, "250RR serial acknowledgement")
+        try expect(try readControl(0x201c0, from: control).identifier == 42, "250RR serial result")
+        // The real dashboard opens another control socket after the first handshake.
+        let secondControl = try connect(10922)
+        defer { secondControl.close() }
+        try secondControl.write(TailingProtocol.control(0x20000, identifier: 43))
+        try expect(try readControl(0x20001, from: secondControl).identifier == 43, "250RR second control channel")
+        // Configure media on 10920 so the independent 10921 heartbeat can be checked as a control frame.
+        var capture = Data()
+        capture.appendLE(UInt16(800)); capture.appendLE(UInt16(480))
+        capture.appendLE(UInt32(30)); capture.appendLE(UInt32(2))
+        try video.write(TailingProtocol.auxiliary(16, token: 5, payload: capture))
+        let configured = try TailingProtocol.readAuxiliary { try video.readExactly($0, timeout: 2) }
+        try expect(configured.command == 17 && configured.token == 5, "250RR media configuration")
+        try media.write(TailingProtocol.auxiliary(112, token: 6))
+        let ready = try TailingProtocol.readAuxiliary { try media.readExactly($0, timeout: 2) }
+        try expect(ready.command == 113 && ready.token == 6, "250RR media start")
+        try expect(started.wait(timeout: .now() + 4) == .success, "250RR session ready")
+        try result.get()?.get()
+        try expect(connection.mediaSize == .init(width: 800, height: 480, fps: 30), "250RR negotiated size")
+        try media.write(TailingProtocol.auxiliary(114) + TailingProtocol.auxiliary(114))
+        let accessUnit = Data([0, 0, 0, 1, 0x65, 0x88])
+        for _ in 0..<2 {
+            try connection.waitForH264Request()
+            try connection.sendH264(accessUnit, keyframe: true)
+            try expect(try video.readExactly(4, timeout: 2).uint32LE(0) == UInt32(accessUnit.count), "250RR pull response length")
+            try expect(try video.readExactly(accessUnit.count, timeout: 2) == accessUnit, "250RR pull response data")
+        }
+        _ = try readControl(0x70000000, from: secondControl)
+        control.close()
+        // Keep pulling past the approximately five-second reset observed on the bike.
+        for _ in 0..<6 {
+            _ = try readControl(0x70000000, from: secondControl)
+            let heartbeat = try TailingProtocol.readControl { try media.readExactly($0, timeout: 2) }
+            try expect(heartbeat.command == 0x70000000, "250RR media heartbeat")
+            try media.write(TailingProtocol.auxiliary(114))
+            try connection.waitForH264Request()
+            try connection.sendH264(accessUnit, keyframe: true)
+            try expect(try video.readExactly(4 + accessUnit.count, timeout: 2).suffix(accessUnit.count) == accessUnit,
+                       "250RR kept serving video after control handoff")
+        }
+        print("PASS: 250RR PXC handshake, frame pulls, heartbeats on the second control connection and media channel")
+    }
+
     static func main() throws {
         for message in [TailingError.timeout("TCP8200").localizedDescription,
                         TailingError.protocolFailure("Yunmo").localizedDescription,
@@ -195,6 +283,7 @@ struct TailingTests {
         try cfmotoNegotiationSmoke()
         let stableIdentity = try TailingIdentity.generate()
         try ns150gx25Session(identity: stableIdentity)
+        try voge250RRSession()
         try ns150laSession(delayedProbe: true)
         try cancelNS150LAWakeProbe()
         // The remote-video-close case initiates teardown on a worker. Run it last among fixed-port cases.

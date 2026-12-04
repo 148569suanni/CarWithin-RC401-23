@@ -1,6 +1,94 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+    "无极 250RR": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VOGE 250RR"
+          }
+        }
+      }
+    },
+    "在仪表的手机互联页面选择苹果模式。在 iPhone「设置 → 无线局域网」加入仪表显示的 Wi-Fi，然后发送测试图案，或启动本机 CarPlay。仪表 IP 可留空自动查找。声音走 iPhone 或蓝牙。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Apple mode on the dashboard's phone connection screen. Join its Wi-Fi in Settings on your iPhone, then send a test pattern or start local CarPlay. Leave the dashboard IP blank for discovery. Audio stays on the iPhone or Bluetooth."
+          }
+        }
+      }
+    },
+    "发送测试图案": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send Test Pattern"
+          }
+        }
+      }
+    },
+    "停止测试图案": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Test Pattern"
+          }
+        }
+      }
+    },
+    "已停止测试图案。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test pattern stopped."
+          }
+        }
+      }
+    },
+    "请先加入仪表 Wi-Fi，再发送测试图案。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join the dashboard Wi-Fi before sending a test pattern."
+          }
+        }
+      }
+    },
+    "仪表已连接，正在准备测试图案…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dashboard connected. Preparing the test pattern…"
+          }
+        }
+      }
+    },
+    "测试图案发送中 · {1}×{2}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending test pattern · {1}×{2}"
+          }
+        }
+      }
+    },
     "首驱5寸 H.264": {
       "extractionState": "manual",
       "localizations": {

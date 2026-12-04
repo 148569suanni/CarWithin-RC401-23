@@ -55,10 +55,11 @@ final class CfmotoOutput {
 
     func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo, profile: CfmotoProfile,
                onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-               requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil) {
+               requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil,
+               testPattern: Bool = false) {
         stop()
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
-                           phone: phone, profile: profile,
+                           phone: phone, profile: profile, testPattern: testPattern,
                            onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onGiveUp: onGiveUp)
         session = next
         next.start()
@@ -107,6 +108,8 @@ final class CfmotoOutput {
         private var encoder: H264Encoder?
         private var scaledBuffer: CVPixelBuffer?
         private var scaledBufferSize = (0, 0)
+        private let testPattern: Bool
+        private var testPatternBuffer: CVPixelBuffer?
         private var parameters = VideoParameterSets(codec: .h264)
         private var waitingForIDR = true
         private var latest: CVPixelBuffer?
@@ -116,13 +119,14 @@ final class CfmotoOutput {
         private var status = ""
 
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, phone: TailingPhoneInfo,
-             profile: CfmotoProfile, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
+             profile: CfmotoProfile, testPattern: Bool, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
              requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil) {
             self.queue = queue
             self.localAddress = localAddress
             self.targetAddress = targetAddress
             self.phone = phone
             self.profile = profile
+            self.testPattern = testPattern
             self.encodeWidth = profile.pxcWidth
             self.encodeHeight = profile.pxcHeight
             self.effectiveFps = profile.fps
@@ -134,10 +138,11 @@ final class CfmotoOutput {
         }
 
         func start() {
+            let isVoge250RR = profile.pxcVariant == .voge250RR
             report("正在连接\(profile.label)仪表…")
             DispatchQueue.global(qos: .userInitiated).async { [self] in
                 var retryAttempt = 0
-                let retryDelays = [1.5, 3.0, 5.0]
+                let retryDelays = isVoge250RR ? [3.0, 5.0, 10.0, 30.0] : [1.5, 3.0, 5.0]
                 var disconnectedSince: TimeInterval?
                 let identityProvider: () throws -> TailingIdentity =
                     profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
@@ -145,6 +150,15 @@ final class CfmotoOutput {
                     var attemptAddress = localAddress
                     if profile.pxcVariant.usesWakeProbe, let since = disconnectedSince {
                         if reconnectExpired(since: since) { break }
+                        guard let current = PxcConnection.ns150laRetryAddress(
+                            initial: localAddress, current: ReceiverConfiguration.wifiIPv4Address()) else {
+                            report("等待重新连接仪表 Wi-Fi…")
+                            sleepWhileActive(retryDelays[0])
+                            continue
+                        }
+                        attemptAddress = current
+                    }
+                    if isVoge250RR {
                         guard let current = PxcConnection.ns150laRetryAddress(
                             initial: localAddress, current: ReceiverConfiguration.wifiIPv4Address()) else {
                             report("等待重新连接仪表 Wi-Fi…")
@@ -169,14 +183,18 @@ final class CfmotoOutput {
                             encodeHeight = size.height
                             // 极核逻辑：用仪表报的 fps，码率按 2.5 Mbit/s @25 FPS 线性换算。
                             // 例：仪表报 25 → 2.5 Mbit/s，报 30 → 3.0 Mbit/s。
-                            effectiveFps = profile == .fiveInch ? size.fps : profile.fps
+                            effectiveFps = (profile == .fiveInch || isVoge250RR) ? size.fps : profile.fps
                             effectiveBitrate = profile == .fiveInch ? CfmotoProfile.bitrate(for: size.fps) : profile.bitrate
                             encoder?.invalidate()
                             encoder = nil
                             lastKeyframe = -.infinity
                         }
                         onLog("\(profile.label)协商尺寸 \(size.width)×\(size.height)@\(size.fps)，编码 \(effectiveFps) FPS / \(String(format: "%.1f", Double(effectiveBitrate) / 1_000_000)) Mbit/s")
-                        report("仪表已连接，等待 CarPlay 画面…")
+                        report(testPattern ? CWL("仪表已连接，正在准备测试图案…") : "仪表已连接，等待 CarPlay 画面…")
+                        if isVoge250RR {
+                            try pumpVoge250RR(conn)
+                            break
+                        }
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
                         let respondsToEveryPull = profile.pxcVariant.respondsToEveryPull
@@ -249,7 +267,7 @@ final class CfmotoOutput {
                             if disconnectedSince == nil { disconnectedSince = now }
                             clearConnection(conn)
                             conn.close()
-                            if let since = disconnectedSince, reconnectExpired(since: since, now: now) { break }
+                            if !isVoge250RR, let since = disconnectedSince, reconnectExpired(since: since, now: now) { break }
                             let delay = retryDelays[min(retryAttempt, retryDelays.count - 1)]
                             retryAttempt += 1
                             onLog("\(profile.label)输出中断（\(error.localizedDescription)），\(String(format: "%.1f", delay)) 秒后自动重连（第 \(retryAttempt) 次）")
@@ -264,6 +282,88 @@ final class CfmotoOutput {
                 closeCurrentConnection()
                 queue.async { [self] in close() }
             }
+        }
+
+        private func pumpVoge250RR(_ conn: PxcConnection) throws {
+            var generation = -1
+            var nextFrame = -Double.infinity
+            var previousFrame: H264EncodedFrame?
+            while active {
+                try conn.waitForH264Request()
+                let current = conn.streamGeneration
+                if current != generation {
+                    generation = current
+                    nextFrame = -.infinity
+                    previousFrame = nil
+                    queue.sync {
+                        latest = nil
+                        waitingForIDR = true
+                        encoder?.invalidate()
+                        encoder = nil
+                        lastKeyframe = -.infinity
+                    }
+                    if !testPattern { requestKeyframe() }
+                }
+                let needsKeyframe = previousFrame == nil
+                let deadline = ProcessInfo.processInfo.systemUptime + 5
+                var frame: H264EncodedFrame?
+                while active, conn.streamGeneration == generation {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if now >= nextFrame {
+                        frame = queue.sync {
+                            let image = testPattern ? renderTestPattern(at: now) : latest
+                            guard let image else { return nil }
+                            // Match the Android sender's 500 ms sync frame cadence.
+                            return encode(image, at: now, forceKeyframe: needsKeyframe || now - lastKeyframe >= 0.5)
+                        }
+                    }
+                    if !needsKeyframe || frame?.isKeyframe == true { break }
+                    try conn.checkHealth()
+                    if now >= deadline { throw TailingError.timeout("等待无极 250RR 的首个 H.264 关键帧") }
+                    Thread.sleep(forTimeInterval: 0.01)
+                }
+                guard active, conn.streamGeneration == generation else { continue }
+                if let frame, !needsKeyframe || frame.isKeyframe {
+                    try conn.sendH264(frame.data, keyframe: frame.isKeyframe)
+                    previousFrame = frame
+                    nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(effectiveFps)
+                    if needsKeyframe {
+                        if testPattern { onLog("无极 250RR 测试图案：已发送首个 H.264 关键帧（\(encodeWidth)×\(encodeHeight)）") }
+                        report(testPattern ? CWL("测试图案发送中 · {1}×{2}", [String(encodeWidth), String(encodeHeight)])
+                                           : "正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
+                    }
+                } else if let previousFrame {
+                    try conn.sendH264(previousFrame.data, keyframe: previousFrame.isKeyframe)
+                }
+            }
+        }
+
+        private func renderTestPattern(at time: TimeInterval) -> CVPixelBuffer? {
+            let width = encodeWidth, height = encodeHeight
+            if testPatternBuffer.map({ CVPixelBufferGetWidth($0) != width || CVPixelBufferGetHeight($0) != height }) ?? true {
+                var buffer: CVPixelBuffer?
+                let result = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
+                                                [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+                guard result == kCVReturnSuccess else { return nil }
+                testPatternBuffer = buffer
+            }
+            guard let buffer = testPatternBuffer else { return nil }
+            let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            let strip = bounds.height * 0.2
+            let colors: [CIColor] = [CIColor(red: 1, green: 0, blue: 0),
+                                     CIColor(red: 0, green: 1, blue: 0),
+                                     CIColor(red: 0, green: 0, blue: 1)]
+            var pattern = CIImage(color: .black).cropped(to: bounds)
+            for (index, color) in colors.enumerated() {
+                let band = CGRect(x: CGFloat(index) * bounds.width / 3, y: strip,
+                                  width: bounds.width / 3, height: bounds.height - strip)
+                pattern = CIImage(color: color).cropped(to: band).composited(over: pattern)
+            }
+            let progress = CGFloat(time.truncatingRemainder(dividingBy: 2) / 2)
+            let marker = CGRect(x: progress * bounds.width * 0.9, y: 0, width: bounds.width * 0.1, height: strip)
+            pattern = CIImage(color: .white).cropped(to: marker).composited(over: pattern)
+            compositor.render(pattern, to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
+            return buffer
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
@@ -450,7 +550,8 @@ final class CfmotoOutput {
                 buffer = created
             }
             let source = CIImage(cvPixelBuffer: image)
-            let scale = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
+            let fit = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
+            let scale = profile.pxcVariant == .voge250RR ? min(1, fit) : fit
             let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             let positioned = scaled.transformed(by: CGAffineTransform(
                 translationX: (CGFloat(width) - scaled.extent.width) / 2,
