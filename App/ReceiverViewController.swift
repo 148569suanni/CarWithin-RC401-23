@@ -381,10 +381,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .ninebot: return CWL("九号 5 寸")
             case .ninebotSeven: return CWL("九号 7 寸")
             case .tailing: return CWL("台铃 4.3 寸")
-            case .zxmoto25: return "张雪 500RR（25）"
-            case .zxmoto26: return "张雪 500RR（26）"
+            case .zxmoto25: return CWL("张雪 500RR（25）") + CWL("（实验）")
+            case .zxmoto26: return CWL("张雪 500RR（26）") + CWL("（实验）")
             case .zeehoAE4i: return CWL("极核 AE4i Pro+ 6.2 寸")
-            case .zeehoAE6: return CWL("极核 AE6 Pro 6.2 寸（实验）")
+            case .zeehoAE6: return CWL("极核 AE6 Pro 6.2 寸")
             case .zeehoAE5i: return "极核 AE5i Pro 6.2 寸"
             case .zeeho: return CWL("极核 AE4 MAX2+ 6.2 寸")
             case .zeehoSEPlus: return CWL("极核 SE+ 5/5.5 寸")
@@ -3017,7 +3017,9 @@ extension ReceiverViewController {
         switch outputMode.motorcycleProfile {
         case .kove450RRManIsland2: updateMotorcycleStatus(CWL("已通过原厂仪表实车投屏验证。"))
         case .kove625X: updateMotorcycleStatus(CWL("已收到凯越 625X 实车出画反馈。"))
-        default: updateMotorcycleStatus(CWL("新增车型待实测。"))
+        case let profile? where !profile.isExperimental:
+            updateMotorcycleStatus(CWL("已有仪表实车出画记录。"))
+        default: updateMotorcycleStatus(CWL("此档位仍待稳定出画验收。"))
         }
     }
     @objc private func saveMotorcycleAddress() {
@@ -4084,7 +4086,7 @@ extension ReceiverViewController {
             case .zeehoSEPlus: name = "极核 AE4 SE+ 升级版 5/5.5 寸"
             case .qjSaisai450: name = outputMode.title
             case .zeehoAE4i: name = CWL("极核 AE4i Pro+ 6.2 寸（2048×968）")
-            case .zeehoAE6: name = CWL("极核 AE6 Pro 6.2 寸（实验）（2048×968）")
+            case .zeehoAE6: name = CWL("极核 AE6 Pro 6.2 寸（2048×968）")
             case .zeehoAE5i: name = "极核 AE5i Pro 6.2 寸（1024×600）"
             default: name = "极核 AE4 MAX2+ 6.2 寸"
             }

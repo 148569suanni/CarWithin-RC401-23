@@ -57,7 +57,10 @@ final class ThinkerRideBLE {
                    "only known profiles use nonstandard PXC variants")
         try expect(MotorcycleProfile.kove625X.transport == .yunmo && MotorcycleProfile.kove450Rally.transport == .thinkerRide, "KOVE transports isolated")
         try expect(MotorcycleProfile.kove625X.menuTitle == MotorcycleProfile.kove625X.title, "verified 625X menu title")
-        try expect(MotorcycleProfile.kove450RRManIsland2.menuTitle == MotorcycleProfile.kove450RRManIsland2.title + CWL("（实验）"), "isolated 450RR candidate retains experimental suffix")
+        try expect(MotorcycleProfile.kove450RRManIsland2.menuTitle == MotorcycleProfile.kove450RRManIsland2.title, "road-tested 450RR H.264 omits experimental suffix")
+        for profile in [MotorcycleProfile.shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .zontes368G] {
+            try expect(profile.menuTitle.hasSuffix(CWL("（实验）")), "unverified or reproducibly unstable instrument remains experimental")
+        }
         try expect(MotorcycleProfile.koveInstrument.menuTitle == MotorcycleProfile.koveInstrument.title + CWL("（实验）"), "Erya remains experimental")
         try expect(MotorcycleProfile.kove450Rally.byteCatBLE && !MotorcycleProfile.kove800X.byteCatBLE, "BLE dialect per model")
         try expect(MotorcycleProfile.benelliTRK.pxcProfile.discoversEasyConn, "new EasyConn discovery gated")

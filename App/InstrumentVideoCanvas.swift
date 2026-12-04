@@ -171,19 +171,21 @@ final class InstrumentVideoCanvas {
                   let prepared = preparedOverlay(overlay, width: overlayWidth, height: overlayHeight) else { return false }
             let drawX = min(max(0, Int(rawFrame.minX.rounded())), width - overlayWidth)
             let drawY = min(max(0, Int(rawFrame.minY.rounded())), height - overlayHeight)
-            let subBase = dstBase.advanced(by: drawY * dstRowBytes + drawX * 4)
             let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
             guard let context = CGContext(
-                data: subBase,
-                width: overlayWidth,
-                height: overlayHeight,
+                data: dstBase,
+                width: width,
+                height: height,
                 bitsPerComponent: 8,
                 bytesPerRow: dstRowBytes,
                 space: colorSpace,
                 bitmapInfo: bitmapInfo
             ) else { return false }
             context.interpolationQuality = .none
-            context.draw(prepared, in: CGRect(x: 0, y: 0, width: overlayWidth, height: overlayHeight))
+            // The CGContext owns the complete destination span; a right-edge subpointer
+            // with the original stride may extend past the last row of the pixel buffer.
+            context.draw(prepared, in: CGRect(x: drawX, y: height - drawY - overlayHeight,
+                                              width: overlayWidth, height: overlayHeight))
             return true
         }
     }

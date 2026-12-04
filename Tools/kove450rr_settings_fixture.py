@@ -86,9 +86,9 @@ code += '    func checkBrands() {\n' + brands + '''
         precondition(HeadUnitOutput.kove800XHard.motorcycleProfile == .kove800XHard)
         precondition(HeadUnitOutput.shouqu5JPEG.motorcycleProfile == .shouqu5JPEG)
         precondition(HeadUnitOutput.menuOrder.filter { $0.motorcycleProfile?.transport == .kove450RRH264 } == [.kove450RRManIsland2])
-        for mode in [HeadUnitOutput.kove450RR, .kove450RRManIsland2] {
-            precondition(mode.title.hasSuffix(CWL("（实验）")))
-        }
+        precondition(HeadUnitOutput.kove450RR.title.hasSuffix(CWL("（实验）")))
+        precondition(!HeadUnitOutput.kove450RRManIsland2.title.hasSuffix(CWL("（实验）")))
+        precondition(!HeadUnitOutput.zeehoAE6.title.hasSuffix(CWL("（实验）")))
         for (mode, width, height) in [(HeadUnitOutput.shouqu5, 800, 432), (.shouqu62, 1024, 512)] {
             let profile = mode.motorcycleProfile
             precondition(profile?.transport == .shouqu && profile?.shouquVideoSize?.width == width

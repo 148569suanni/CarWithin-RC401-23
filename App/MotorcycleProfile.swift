@@ -41,7 +41,18 @@ enum MotorcycleProfile: String, CaseIterable {
             .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ"]
         return CWL(names[self]!)
     }
-    var menuTitle: String { self == .shouqu || self == .kove625X || self == .ns150gx25 ? title : title + CWL("（实验）") }
+    var isExperimental: Bool {
+        switch self {
+        // On-dashboard video confirmed by the maintainer, a contributor, or a public test report.
+        case .kove625X, .kove800XHard, .kove450RRManIsland2, .qjSaisai600RS,
+             .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E:
+            return false
+        default:
+            return true
+        }
+    }
+
+    var menuTitle: String { isExperimental ? title + CWL("（实验）") : title }
     var width: Int {
         if self == .kove800XHard { return 592 }
         if self == .shouqu5JPEG { return 800 }

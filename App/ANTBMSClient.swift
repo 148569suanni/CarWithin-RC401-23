@@ -337,11 +337,19 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
                  canNotify: item.properties.contains(.notify) || item.properties.contains(.indicate))
             }
             let endpoints = selectedFamily.candidateEndpoints(service: service.uuid, characteristics: properties, uuid: CBUUID.init(string:))
-            links += endpoints.map { Link(priority: $0.priority, writer: characteristics[$0.write], reader: characteristics[$0.notify]) }
+            for endpoint in endpoints {
+                let writer = characteristics[endpoint.write], reader = characteristics[endpoint.notify]
+                guard selectedFamily == .ant || links.count < 24 else { break }
+                if !links.contains(where: { $0.writer === writer && $0.reader === reader }) {
+                    links.append(Link(priority: endpoint.priority, writer: writer, reader: reader))
+                }
+            }
         }
         remainingServices-=1
         if remainingServices == 0 {
-            links = Array(links.sorted { $0.priority < $1.priority }.prefix(24))
+            if selectedFamily == .ant {
+                links = Array(links.sorted { $0.priority < $1.priority }.prefix(24))
+            }
             nextChannel()
         }
     }
