@@ -3720,6 +3720,11 @@ extension ReceiverViewController {
                 ? CWL("没有画面时，保持 CarWithin 运行，再到九号出行开启投屏导航。仪表出画后，可尝试从多任务界面划掉九号出行；若仪表随之退出投屏，则该型号需要保留官方会话。")
                 : CWL("九号出行必须保留在后台，不能从多任务界面划掉。切换 App 前请打开「锁屏与后台继续运行」。")
             var instructions: [SettingsRow] = []
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                instructions.append(.page(CWL("连接车辆蓝牙时打开 App"), icon: ("bolt.circle", .systemBlue)) { [unowned self] in
+                    self.bikeLaunchAutomationPage()
+                })
+            }
             if offersNinebotVehicleAutoWake {
                 instructions.append(.control(CWL("九号蓝牙自动唤醒"), icon: ("antenna.radiowaves.left.and.right", .systemBlue), ninebotVehicleAutoWakeSwitch))
                 if supportsNinebotVehicle {
@@ -3763,6 +3768,35 @@ extension ReceiverViewController {
                 })
             }
             return [SettingsSection(profile.title, footer: profile.instructions, rows)]
+        }
+    }
+
+    private func bikeLaunchAutomationPage() -> SettingsPageController {
+        page(CWL("连接车辆蓝牙时打开 App")) { [unowned self] in
+            [SettingsSection(footer: CWL("iPhone 锁定时，系统可能要求先解锁。需要自动投屏时，请在输出设置中启用「检测到仪表后自动启动」。"), [
+                .guide(CWL("选择车辆蓝牙"), icon: ("antenna.radiowaves.left.and.right", .systemBlue),
+                       CWL("在「快捷指令」的「自动化」中轻点 +，选择「蓝牙」，再选择自己的车辆和连接时触发。")),
+                .guide(CWL("添加打开 App 的操作"), icon: ("app", .systemIndigo),
+                       CWL("在 iOS 17 或更高版本上选择「立即运行」。添加「打开 CarWithin」操作并保存。在 iOS 16 上，连接后轻点通知确认运行。")),
+                .guide(CWL("找不到车辆蓝牙时"), icon: ("wifi", .systemBlue),
+                       CWL("如果车辆没有出现在快捷指令的蓝牙列表中，可将触发条件改为「无线局域网」，选择加入自己仪表的 Wi-Fi 时运行。")),
+                .externalLink(CWL("打开快捷指令"), icon: ("arrow.up.forward.app", .systemIndigo)) { [weak self] in
+                    self?.openShortcutsForBikeLaunch()
+                }
+            ])]
+        }
+    }
+
+    private func openShortcutsForBikeLaunch() {
+        guard let navigation = settingsNavigation else { return }
+        UIApplication.shared.open(URL(string: "shortcuts://")!) { [weak self, weak navigation] opened in
+            guard let self, let navigation, self.settingsNavigation === navigation else { return }
+            if opened {
+                // A subsequent foreground launch can now run the usual dashboard detection.
+                navigation.dismiss(animated: false) { self.settingsDismissed() }
+            } else {
+                self.alert(CWL("无法打开快捷指令"), CWL("请在 iPhone 上安装或打开 Apple 的「快捷指令」，然后在「自动化」中添加车辆。"))
+            }
         }
     }
 
