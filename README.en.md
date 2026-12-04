@@ -38,6 +38,9 @@ The Android app requires Android 8.0 or newer and a compatible system CarLife co
 - Updated Shouqu recovery and experimental profiles. Vehicle testing is still pending.
 - Improved first-frame recovery and ANT data reconnection. First-frame compatibility passed on a newer iPhone. Older iPhones and ANT hardware still need testing.
 
+<details>
+<summary>Earlier changes (1.0.5–1.0.8)</summary>
+
 ## What’s new in 1.0.8
 
 - Shouqu 4.3-inch resends static JPEG frames. Experimental 5-inch and 6.2-inch profiles are available. The 6.2-inch profile accepts 1024×512 or 1024×544 as reported by the dashboard. Sustained projection still needs vehicle testing.
@@ -74,6 +77,8 @@ The Shouqu report covers the tested instrument only. Other models, firmware, loc
 - Added Feedback & Suggestions between Diagnostics and experiments and About.
 
 The maintainer checked existing functionality for regressions. The new ZEEHO, CFMOTO and ANT BMS paths still need corresponding hardware testing by the maintainer; builds and simulated protocol tests do not establish compatibility with every model.
+
+</details>
 
 ## Quick start
 
@@ -137,6 +142,16 @@ Vehicle presets marked **Experimental** need an on-dashboard video test or have 
 
 Fixed display sizes support common landscape and portrait aspect ratios.
 
+### Main dashboard presets
+
+- **Ninebot and Tailing:** Ninebot 4.3-, 5-, and 7-inch displays, and the Tailing 4.3-inch TL-DASH-V2.
+- **ZEEHO and CFMOTO:** ZEEHO AE4 MAX2+ 6.2-inch, AE4i Pro+, AE5i Pro, AE6 Pro, AE2 Pro, and SE+, plus CFMOTO 5- and 6.2-inch dashboards.
+- **Motorcycles:** KOVE 625X, 800X Hard, and 450RR Isle of Man II (H.264), ZXMOTO 820R, Honda NS150LA/NS125LA/NS150GX, and Cyclone RT150E.
+- **Experimental:** Wuyang Honda NWG150, Haojue UFR150 VVL, Shouqu 4.3-, 5-, and 6.2-inch displays, and others. See Settings → Current Output for all presets.
+
+<details>
+<summary>Connection steps and vehicle test notes</summary>
+
 ### KOVE 800X Hard
 
 Join the dashboard Wi-Fi on the iPhone, select **KOVE 800X 硬汉**, and start CarPlay. Press **ESC** on the dashboard to open the projection page. Use the iPhone for touch control and send audio through its own output or Bluetooth. [Contribution and road test](https://github.com/xmz28/CarWithin/issues/163)
@@ -190,6 +205,8 @@ Video and recovery after locking the iPhone have been confirmed on one instrumen
 ### CFMOTO 5-inch and 6.2-inch dashboards
 
 Join the dashboard Wi-Fi on the iPhone, select the corresponding CFMOTO output, enable dashboard projection and start CarPlay. Set the dashboard address in Output settings. Leaving it blank tries `.1` on the local subnet; this is a guess, not a discovered DHCP gateway. Enter the real address if it fails. A separate PXC session uses TCP 10920/10921/10922 and probe port 10930, with negotiated, aligned video dimensions. Audio and controls remain on the iPhone or its Bluetooth device. The maintainer has no CFMOTO dashboard, so connection, video and background behavior need hardware testing.
+
+</details>
 
 ### ANT BMS battery cards
 
