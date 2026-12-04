@@ -54,6 +54,16 @@ final class ANTBMSController: NSObject {
     override init() {
         super.init()
         configureBMS()
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground),
+                                               name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func appWillEnterForeground() {
+        refreshBMS(forceSettingsUI: true)
     }
 
     /// Called for all receiver modes, including sending local CarPlay to an iPad.
@@ -201,26 +211,30 @@ final class ANTBMSController: NSObject {
         saveBMSCardConfiguration()
     }
 
-    private func refreshBMS() {
+    private func refreshBMS(forceSettingsUI: Bool = false) {
         let reading = bmsClient.freshReading
         onLiveReading?(bmsEnabledSwitch.isOn ? reading : nil)
-        bmsPositionStatus.text = bmsCardConfiguration.customAnchor.map {
-            String(format: "自定义位置 · 横向 %.0f%% · 纵向 %.0f%%", $0.x * 100, $0.y * 100)
-        } ?? bmsCardConfiguration.position.title
         if bmsSessionStartedAt != nil, bmsSessionDevice != bmsClient.selectedID || bmsSessionFamily != bmsClient.selectedFamily || bmsClient.isConfirmingSelection {
             finishBMSSession()
             if receiving, bmsEnabledSwitch.isOn { beginBMSSessionIfNeeded() }
         }
+        let settingsVisible = forceSettingsUI || (rootPage != nil && UIApplication.shared.applicationState != .background)
         if bmsSessionStartedAt != nil { bmsSession.advanceRecording(to: ProcessInfo.processInfo.systemUptime) }
         if bmsSessionStartedAt != nil, !bmsClient.isConfirmingSelection, let sample = bmsClient.sample, sample.uptime >= bmsSessionMinimumUptime,
            bmsSession.append(sample, now: ProcessInfo.processInfo.systemUptime) {
-            bmsTrend.points = bmsSession.points
             if sample.uptime - lastBMSSaveUptime >= 15 {
                 checkpointBMSSession(completed: false)
                 lastBMSSaveUptime = sample.uptime
-                reloadVisibleSettings()
+                if settingsVisible { reloadVisibleSettings() }
             }
         }
+        bmsOverlay.update(enabled: bmsEnabledSwitch.isOn && bmsOverlaySwitch.isOn, reading: reading, status: bmsClient.status,
+                          configuration: bmsCardConfiguration)
+        guard settingsVisible else { return }
+        bmsPositionStatus.text = bmsCardConfiguration.customAnchor.map {
+            String(format: "自定义位置 · 横向 %.0f%% · 纵向 %.0f%%", $0.x * 100, $0.y * 100)
+        } ?? bmsCardConfiguration.position.title
+        bmsTrend.points = bmsSession.points
         bmsSessionStatus.text = bmsStatisticsText(bmsSession)
         refreshLiveBMSRecord()
         bmsStatus.text = bmsEnabledSwitch.isOn ? bmsClient.status : CWL("BMS 读取已关闭")
@@ -244,10 +258,10 @@ final class ANTBMSController: NSObject {
         } else {
             bmsDetails.text = "电量 -- · 电压 -- · 电流 -- · 功率 --\n等待所选板型的有效实时数据。"
         }
-        bmsOverlay.update(enabled: bmsEnabledSwitch.isOn && bmsOverlaySwitch.isOn, reading: reading, status: bmsClient.status,
-                          configuration: bmsCardConfiguration)
-        bmsCardPreview.update(reading: reading, configuration: bmsCardConfiguration,
-                             aspectRatio: aspectRatio, family: bmsClient.selectedFamily)
+        if forceSettingsUI || bmsCardPreview.window != nil {
+            bmsCardPreview.update(reading: reading, configuration: bmsCardConfiguration,
+                                 aspectRatio: aspectRatio, family: bmsClient.selectedFamily)
+        }
         bmsCardPreviewStatus.text = reading == nil ? "示例数据 · 当前没有实时读数" : "实时数据 · " + bmsClient.selectedFamily.title
         let ids = bmsClient.devices.map(\.id)
         let key = "\(bmsClient.selectedID?.uuidString ?? "")|\(bmsClient.selectedFamily.rawValue)|\(bmsClient.isConfirmingSelection)|\(reading != nil)|\(bmsClient.isScanning)"
@@ -294,6 +308,7 @@ final class ANTBMSController: NSObject {
             if self.receiving { self.beginBMSSessionIfNeeded() }
         }
         rootPage = root
+        refreshBMS(forceSettingsUI: true)
         return root
     }
 
