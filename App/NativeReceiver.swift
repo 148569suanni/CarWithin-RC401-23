@@ -75,6 +75,8 @@ final class NativeReceiver {
     private let cfmoto5 = CfmotoOutput(name: "cfmoto5")
     private let cfmoto62 = CfmotoOutput(name: "cfmoto62")
     var onCfmotoState: ((String) -> Void)?
+    private let eylink = EylinkOutput()
+    var onEylinkState: ((String) -> Void)?
     private let tailing = TailingOutput()
     var onTailingState: ((String) -> Void)?
     private let zxmoto = ZxMotoOutput()
@@ -111,6 +113,11 @@ final class NativeReceiver {
             self.zeeho.setBMSOverlay(image, configuration: configuration)
             self.zeeho62.setBMSOverlay(image, configuration: configuration)
         }
+    }
+
+    /// 手动重置 ZXMOTO EYLink 链路（设置页「重置 EYLink 连接」按钮）。
+    func reconnectEylinkLink() {
+        eylink.reconnectNow()
     }
 
     private func watchNinebotVideoAfterReconnect(address: String, run: UUID) {
@@ -247,6 +254,16 @@ final class NativeReceiver {
                         eryaVideoPort: configuration.eryaVideoPort, eryaControlPort: configuration.eryaControlPort,
                         onState: state, onLog: log, requestKeyframe: keyframe)
                 }
+            }
+            if let profile = configuration.eylinkProfile {
+                // 仪表 IP 默认取手机所在网段的网关（.1）：ZXMOTO 仪表热点常见 192.168.43.x，
+                // 部分车机为 192.168.21.x。
+                let target = configuration.eylinkAddress.flatMap({ $0.isEmpty ? nil : $0 })
+                    ?? PxcConnection.gateway(for: configuration.address) ?? "192.168.43.1"
+                self.eylink.start(localAddress: configuration.address, targetAddress: target, profile: profile,
+                                  onState: { [weak self] in self?.onEylinkState?($0) },
+                                  onLog: { [weak self] in self?.log($0) },
+                                  requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: "ZXMOTO 解码恢复") })
             }
             if let target = configuration.ninebotAddress {
                 let run = self.generation
@@ -554,6 +571,7 @@ final class NativeReceiver {
         motorcyclePXC.stop()
         cfmoto5.stop()
         cfmoto62.stop()
+        eylink.stop()
         tailing.stop()
         zxmoto.stop()
         carLink.stop()
@@ -738,6 +756,9 @@ final class NativeReceiver {
                     if let cfmoto = configuration.cfmotoProfile {
                         let output = cfmoto == .sixInch ? self.cfmoto62 : self.cfmoto5
                         output.append(data, codec: codec, keyframe: keyframe)
+                    }
+                    if configuration.eylinkProfile != nil {
+                        self.eylink.append(data, codec: codec, keyframe: keyframe)
                     }
                     if configuration.tailingAddress != nil { self.tailing.append(data, codec: codec) }
                     if configuration.zxmotoAddress != nil { self.zxmoto.append(data, codec: codec, keyframe: keyframe) }
