@@ -786,6 +786,17 @@ final class NativeReceiver {
             guard state.cipher == nil, let setup = state.setup else { throw ProtocolError.malformed(CWL("pair-setup 不可用")) }
             let fields = try TLV8.decode(request.body)
             log(CWL("Pair-Setup 状态 {1}，方法 {2}", [String(describing: fields[6]?.first ?? 0), String(describing: fields[0]?.first.map(String.init) ?? CWL("缺失"))]))
+            let pairingState = fields[6]?.first ?? 0
+            if pairingState == 3 {
+                let publicKeyLength = fields[3].map { String($0.count) } ?? "缺失"
+                let proofLength = fields[4].map { String($0.count) } ?? "缺失"
+                log("Pair-Setup SRP 字段长度：公钥 \(publicKeyLength) 字节，证明 \(proofLength) 字节")
+            }
+            let started = ProcessInfo.processInfo.systemUptime
+            defer {
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                log("Pair-Setup 状态 \(pairingState) 处理耗时：\(elapsed) ms")
+            }
             let body = try setup.handle(request.body)
             if setup.complete { log(CWL("Pair-Setup 已完成，已保存通过验证的控制端")) }
             return RTSPResponse(body: body, contentType: "application/pairing+tlv8")

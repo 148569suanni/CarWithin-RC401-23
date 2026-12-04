@@ -512,6 +512,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private static let releasesURL = projectURL.appendingPathComponent("releases")
     private static let authorURL = URL(string: "https://v.douyin.com/x64M2NbYj0A/")!
     private var lines: [String] = []
+    private let logClock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = "HH:mm:ss.SSS"
+        return formatter
+    }()
     private var launchedTransportTest = false
     private enum ProjectionCommand { case start, stop }
     private var pendingProjectionCommand: ProjectionCommand?
@@ -1975,6 +1982,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     @objc private func toggleReceiver() {
         if running || waitingForNetwork { stop(); return }
+        let startupAt = ProcessInfo.processInfo.systemUptime
+        if modeControl.selectedSegmentIndex == 1 {
+            log("本机 CarPlay 启动计时：开始")
+        }
         if !restartingAutomatically { networkRestartCount = 0 }
         clearStartupHint()
         updateCheckTask?.cancel()
@@ -2078,10 +2089,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             localStartupID = startupID
             receiver.onProjectionVideoReady = { [weak self] in
                 guard let self, self.running, self.localStartupID == startupID else { return }
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - startupAt) * 1000)
+                self.log("本机 CarPlay 启动计时：收到首个视频关键帧，累计 \(elapsed) ms")
                 self.updateProjectionActivity("video")
             }
             receiver.onListening = { [weak self] port in
                 guard let self, self.running, self.localStartupID == startupID else { return }
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - startupAt) * 1000)
+                self.log("本机 CarPlay 启动计时：控制监听就绪，累计 \(elapsed) ms")
                 var live = config; live.port = port
                 self.controlBrowser.start()
                 self.sameDevice.start(configuration: live, identity: identity)
@@ -2716,7 +2731,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     @objc private func copyLog() { UIPasteboard.general.string = lines.joined(separator: "\n") }
     private func log(_ message: String) {
-        let timestamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        let timestamp = logClock.string(from: Date())
         lines.append("\(timestamp)  \(message)"); if lines.count > 200 { lines.removeFirst(lines.count - 200) }
         if logView.window != nil {
             logView.text = lines.joined(separator: "\n")
