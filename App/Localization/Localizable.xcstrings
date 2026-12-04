@@ -1,6 +1,106 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "BMS 读取已关闭": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "BMS reading is off"
+        }
+      }
+    }
+  },
+  "读取 BMS 数据": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Read BMS data"
+        }
+      }
+    }
+  },
+  "数据显示": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Data display"
+        }
+      }
+    }
+  },
+  "在悬浮窗显示 BMS": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Show BMS in the overlay"
+        }
+      }
+    }
+  },
+  "在实时活动显示 BMS": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Show BMS in the Live Activity"
+        }
+      }
+    }
+  },
+  "未选项目时默认显示电量。开启 BMS 读取后，没有有效读数时会显示等待电池数据。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Battery level is shown by default. When BMS reading is enabled, the Live Activity shows a waiting state until valid data arrives."
+        }
+      }
+    }
+  },
+  "单击确认／返回": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Single press to select or go back"
+        }
+      }
+    }
+  },
+  "系统音量": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "System volume"
+        }
+      }
+    }
+  },
+  "音量键单击移动焦点，双击确认或返回。开启单击确认／返回后，音量＋确认，音量－返回。设置按档位保存。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Tap to move focus, or double-tap to select or go back. With single-press actions enabled, Volume Up selects and Volume Down goes back. Settings are saved per profile."
+        }
+      }
+    }
+  },
+  "兼容模式通过音量变化判断按键。到顶或到底时，可把系统音量调回中段，再继续使用车把键。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This mode detects changes in volume. When the volume reaches either limit, move the slider back toward the middle to continue using the handlebar controls."
+        }
+      }
+    }
+  },
   "灵动岛与实时活动": {
     "localizations": {
       "en": {

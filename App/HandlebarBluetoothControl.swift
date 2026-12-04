@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The volume-channel mapping was contributed by XiAn-JackMa in CarWithin #103.
 import AVFoundation
-import MediaPlayer
 import UIKit
 
 @MainActor
@@ -11,10 +10,16 @@ final class HandlebarBluetoothControl {
     private let audio = AVAudioSession.sharedInstance()
     private var routeID: String?
     private var volumeObservation: NSKeyValueObservation?
-    private var remoteTargets: [(MPRemoteCommand, Any)] = []
+    private var singleTapActions = false
     private var pendingVolumeTap: (up: Bool, work: DispatchWorkItem)?
 
-    func update(volume: Bool, media: Bool) {
+    func update(volume: Bool, singleTapActions: Bool) {
+        if self.singleTapActions != singleTapActions {
+            pendingVolumeTap?.work.cancel()
+            pendingVolumeTap = nil
+            self.singleTapActions = singleTapActions
+        }
+        guard volume else { stop(); return }
         let outputs = audio.currentRoute.outputs
         let route = outputs.first { $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP }
         if routeID != route?.uid {
@@ -23,7 +28,7 @@ final class HandlebarBluetoothControl {
         }
         guard routeID != nil else { return }
 
-        if volume, volumeObservation == nil {
+        if volumeObservation == nil {
             let observedRoute = routeID
             volumeObservation = audio.observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
                 guard let old = change.oldValue, let new = change.newValue, abs(new - old) > 0.004 else { return }
@@ -33,19 +38,6 @@ final class HandlebarBluetoothControl {
                     self.handleVolumeTap(up: new > old)
                 }
             }
-        } else if !volume {
-            volumeObservation?.invalidate()
-            volumeObservation = nil
-            pendingVolumeTap?.work.cancel()
-            pendingVolumeTap = nil
-        }
-
-        if media, remoteTargets.isEmpty {
-            let center = MPRemoteCommandCenter.shared()
-            install(center.previousTrackCommand, control: .knobPrevious)
-            install(center.nextTrackCommand, control: .knobNext)
-        } else if !media {
-            removeRemoteTargets()
         }
     }
 
@@ -55,7 +47,6 @@ final class HandlebarBluetoothControl {
         volumeObservation = nil
         pendingVolumeTap?.work.cancel()
         pendingVolumeTap = nil
-        removeRemoteTargets()
     }
 
     private var hasCurrentRoute: Bool {
@@ -64,6 +55,10 @@ final class HandlebarBluetoothControl {
     }
 
     private func handleVolumeTap(up: Bool) {
+        if singleTapActions {
+            onControl?(up ? .select : .back)
+            return
+        }
         if let previous = pendingVolumeTap {
             previous.work.cancel()
             pendingVolumeTap = nil
@@ -82,19 +77,4 @@ final class HandlebarBluetoothControl {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
     }
 
-    private func install(_ command: MPRemoteCommand, control: CarPlayControl) {
-        let token = command.addTarget { [weak self] _ in
-            DispatchQueue.main.async {
-                guard let self, !self.remoteTargets.isEmpty, self.hasCurrentRoute else { return }
-                self.onControl?(control)
-            }
-            return .success
-        }
-        remoteTargets.append((command, token))
-    }
-
-    private func removeRemoteTargets() {
-        for (command, token) in remoteTargets { command.removeTarget(token) }
-        remoteTargets.removeAll()
-    }
 }

@@ -2,6 +2,7 @@
 import ActivityKit
 #endif
 import UIKit
+import MediaPlayer
 import SwiftUI
 import Combine
 import AVKit
@@ -519,6 +520,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var projectionActivityTask: Task<Void, Never>?
     private var projectionLastPhase: String?
     private var projectionLastBattery: [String] = []
+    private var projectionLastShowsBattery = false
     private var projectionLastBatteryAt: Date?
     private var projectionBatteryWork: DispatchWorkItem?
     #endif
@@ -526,6 +528,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var projectionPhase: String?
     private let handlebarBluetooth = HandlebarBluetoothControl()
     private let projectionActivityEnabledKey = "projectionActivityEnabled"
+    private let projectionBatteryOutputKey = "projectionActivityBMSOutput"
+    private let projectionBatteryFields: [ANTBMSCardConfiguration.Field] = [.charge, .voltage, .power]
+
+    private var projectsBatteryToActivity: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: projectionBatteryOutputKey) as? Bool
+            ?? projectionBatteryFields.contains { defaults.bool(forKey: "projectionActivityBMS." + $0.rawValue) }
+    }
 
     func handleProjectionURL(_ url: URL) {
         guard url.scheme?.lowercased() == "carwithin",
@@ -561,13 +571,27 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     private func updateProjectionActivity(_ phase: String, force: Bool = false) {
         projectionPhase = phase
+        refreshProjectionActivity(force: force)
+    }
+
+    private func refreshProjectionActivity(force: Bool = false) {
         guard UserDefaults.standard.object(forKey: projectionActivityEnabledKey) as? Bool ?? true else { return }
         #if os(iOS) && !targetEnvironment(macCatalyst)
-        guard #available(iOS 16.2, *),
-              let newPhase = ProjectionActivity.Phase(rawValue: phase) else { return }
-        let battery = [ANTBMSCardConfiguration.Field.charge, .voltage, .power].compactMap { field -> String? in
-            guard UserDefaults.standard.bool(forKey: "projectionActivityBMS." + field.rawValue),
-                  let reading = latestProjectionReading, reading.available.contains(field.rawValue) else { return nil }
+        guard #available(iOS 16.2, *) else { return }
+        let showsBattery = projectsBatteryToActivity && antBMS.isReadingEnabled
+        guard let phase = projectionPhase ?? (showsBattery ? "battery" : nil),
+              let newPhase = ProjectionActivity.Phase(rawValue: phase) else {
+            if projectionLastPhase != nil { endProjectionActivity(clearPhase: false) }
+            return
+        }
+        if let previous = projectionLastPhase, (previous == "battery") != (phase == "battery") {
+            endProjectionActivity(clearPhase: false)
+        }
+        let selected = projectionBatteryFields.filter { UserDefaults.standard.bool(forKey: "projectionActivityBMS." + $0.rawValue) }
+        let fields = selected.isEmpty ? [ANTBMSCardConfiguration.Field.charge] : selected
+        let battery = fields.compactMap { field -> String? in
+            guard showsBattery, let reading = latestProjectionReading,
+                  reading.available.contains(field.rawValue) else { return nil }
             return field.text(reading)
         }
         let now = Date()
@@ -575,21 +599,23 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
            now.timeIntervalSince(last) < 5 {
             if projectionBatteryWork == nil {
                 let work = DispatchWorkItem { [weak self] in
-                    guard let self, let current = self.projectionPhase else { return }
+                    guard let self else { return }
                     self.projectionBatteryWork = nil
-                    self.updateProjectionActivity(current)
+                    self.refreshProjectionActivity()
                 }
                 projectionBatteryWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5 - now.timeIntervalSince(last), execute: work)
             }
             return
         }
-        if !force, projectionLastPhase == phase, battery.isEmpty, projectionLastBattery.isEmpty { return }
+        if !force, projectionLastPhase == phase, battery.isEmpty, projectionLastBattery.isEmpty,
+           projectionLastShowsBattery == showsBattery { return }
         projectionBatteryWork?.cancel()
         projectionBatteryWork = nil
         projectionLastBattery = battery
+        projectionLastShowsBattery = showsBattery
         projectionLastBatteryAt = battery.isEmpty ? nil : now
-        let state = ProjectionActivity.ContentState(phase: newPhase, battery: battery)
+        let state = ProjectionActivity.ContentState(phase: newPhase, battery: battery, showsBattery: showsBattery)
         let content = ActivityContent(state: state, staleDate: battery.isEmpty ? nil : now.addingTimeInterval(15))
         if let activity = projectionActivity as? Activity<ProjectionActivity> {
             projectionLastPhase = phase
@@ -616,6 +642,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         #if os(iOS) && !targetEnvironment(macCatalyst)
         projectionLastPhase = nil
         projectionLastBattery = []
+        projectionLastShowsBattery = false
         projectionLastBatteryAt = nil
         projectionBatteryWork?.cancel()
         projectionBatteryWork = nil
@@ -626,6 +653,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
         #endif
+        if clearPhase { refreshProjectionActivity() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -1017,10 +1045,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             self.log(CWL("蓝牙车把按键") + " → " + control.title)
             self.receiver.press(control)
         }
+        antBMS.liveActivityRows = { [weak self] in self?.projectionActivitySettingsRow() ?? [] }
         antBMS.onLiveReading = { [weak self] reading in
             guard let self else { return }
             self.latestProjectionReading = reading
-            if let phase = self.projectionPhase { self.updateProjectionActivity(phase) }
+            self.refreshProjectionActivity()
         }
         antBMS.onLog = { [weak self] in self?.log($0) }
         antBMS.onImage = { [weak self] image, configuration in
@@ -2500,6 +2529,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     @objc private func becameActive() {
         refreshNetworkAddresses()
+        refreshProjectionActivity()
         runPendingProjectionCommand()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             self?.checkForUpdates(manual: false)
@@ -3348,7 +3378,7 @@ extension ReceiverViewController {
                     .control(CWL("驾驶位"), icon: ("steeringwheel", .systemTeal), driveControl),
                     .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() },
                     .page(CWL("车把按键（实验）"), icon: ("gamecontroller", .systemBlue)) { [unowned self] in self.handlebarPage() }
-                ] + self.projectionActivitySettingsRow()),
+                ]),
                 SettingsSection("电池", [
                     .page("电池与 BMS", icon: ("battery.100", .systemGreen)) { [unowned self] in self.antBMS.settingsPage() }
                 ]),
@@ -3641,20 +3671,24 @@ extension ReceiverViewController {
         page(CWL("灵动岛与实时活动")) { [unowned self] in
             let enabled = savedSwitch(projectionActivityEnabledKey, defaultValue: true) { [weak self] active in
                 guard let self else { return }
-                if active, let phase = self.projectionPhase { self.updateProjectionActivity(phase, force: true) }
-                if !active { self.endProjectionActivity(clearPhase: false) }
+                if active { self.refreshProjectionActivity(force: true) }
+                else { self.endProjectionActivity(clearPhase: false) }
             }
-            let fields: [ANTBMSCardConfiguration.Field] = [.charge, .voltage, .power]
-            let rows = fields.map { field in
+            let batteryOutput = savedSwitch(projectionBatteryOutputKey, defaultValue: projectsBatteryToActivity) { [weak self] _ in
+                self?.refreshProjectionActivity(force: true)
+            }
+            let rows = projectionBatteryFields.map { field in
                 SettingsRow.control(field.title, icon: ("battery.100", .systemGreen),
                     savedSwitch("projectionActivityBMS." + field.rawValue) { [weak self] _ in
-                        guard let self, let phase = self.projectionPhase else { return }
-                        self.updateProjectionActivity(phase, force: true)
+                        self?.refreshProjectionActivity(force: true)
                     })
             }
             return [
-                SettingsSection([.control(CWL("显示实时活动"), icon: ("capsule.fill", .systemIndigo), enabled)]),
-                SettingsSection(CWL("BMS 显示内容"), footer: CWL("只显示已开启 BMS 并收到的有效读数。灵动岛优先显示第一个可用项目，展开可查看全部。"), rows)
+                SettingsSection([
+                    .control(CWL("显示实时活动"), icon: ("capsule.fill", .systemIndigo), enabled),
+                    .control(CWL("在实时活动显示 BMS"), icon: ("battery.100", .systemGreen), batteryOutput)
+                ]),
+                SettingsSection(CWL("BMS 显示内容"), footer: CWL("未选项目时默认显示电量。开启 BMS 读取后，没有有效读数时会显示等待电池数据。"), rows)
             ]
         }
     }
@@ -3669,7 +3703,7 @@ extension ReceiverViewController {
         }
         handlebarBluetooth.update(
             volume: UserDefaults.standard.bool(forKey: handlebarPreference("volume")),
-            media: UserDefaults.standard.bool(forKey: handlebarPreference("media")))
+            singleTapActions: UserDefaults.standard.bool(forKey: handlebarPreference("singleTapActions")))
     }
 
     private func handlebarPage() -> SettingsPageController {
@@ -3678,11 +3712,14 @@ extension ReceiverViewController {
                 return [SettingsSection(footer: CWL("当前档位使用极核仪表按键。上下键移动焦点，确认键选择，长按确认唤出 Siri。"), [])]
             }
             let volume = savedSwitch(handlebarPreference("volume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
-            let media = savedSwitch(handlebarPreference("media")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
-            return [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("设置按档位保存。连接蓝牙音频后，音量键单击移动、双击确认或返回；上一首和下一首在系统将媒体指令交给 CarWithin 时可移动焦点。"), [
+            let single = savedSwitch(handlebarPreference("singleTapActions")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
+            let slider = MPVolumeView()
+            slider.showsRouteButton = false
+            slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+            return [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("音量键单击移动焦点，双击确认或返回。开启单击确认／返回后，音量＋确认，音量－返回。设置按档位保存。"), [
                 .control(CWL("音量键控制"), icon: ("speaker.wave.2", .systemBlue), volume),
-                .control(CWL("上一首／下一首控制"), icon: ("forward.end", .systemBlue), media)
-            ])]
+                .control(CWL("单击确认／返回"), icon: ("checkmark.circle", .systemBlue), single)
+            ]), SettingsSection(CWL("系统音量"), footer: CWL("兼容模式通过音量变化判断按键。到顶或到底时，可把系统音量调回中段，再继续使用车把键。"), [.view(slider)])]
         }
     }
 
