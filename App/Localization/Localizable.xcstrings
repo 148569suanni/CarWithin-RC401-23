@@ -8953,18 +8953,18 @@
         }
       }
     },
-    "只读实时帧；沿用已验证的 ANT 通道。" : {
+    "依次尝试 ANT 蓝牙通道，收到校验有效的实时帧后显示读数。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read-only live frames using the existing ANT channel."
+            "value" : "Tries the available ANT Bluetooth channels and displays readings after a live frame passes validation."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只读实时帧；沿用已验证的 ANT 通道。"
+            "value" : "依次尝试 ANT 蓝牙通道，收到校验有效的实时帧后显示读数。"
           }
         }
       }
