@@ -534,7 +534,7 @@ final class NinebotOutput {
         private func handleTransportError(_ error: Error) {
             let linkTimedOut = (error as? NinebotKCPVideo.Failure) == .noAcknowledgement
             if (!usesJPEG || waitsForNavigationAfterLoss), currentWiFiAddress != nil,
-               linkTimedOut || (error as? NinebotSocketError)?.isRoutingError == true {
+               linkTimedOut || (error as? NinebotSocketError)?.requiresRebind == true {
                 beginTransportRecovery(error.localizedDescription, needsNavigation: needsNavigationForRecovery)
             } else {
                 fail(error)

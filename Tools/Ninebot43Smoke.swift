@@ -79,6 +79,28 @@ private final class InstrumentPort {
         }
         try require(sent == data.count, "sendto: \(errno)")
     }
+
+    /// Both ends belong to this test process. Disable writes on the sender that
+    /// delivered the last datagram, so its next UDP send returns a real EPIPE.
+    func shutDownLocalSenderWrites() throws {
+        for fd in 0..<getdtablesize() where fd != descriptor {
+            var local = sockaddr_storage()
+            var length = socklen_t(MemoryLayout.size(ofValue: local))
+            let matches = withUnsafeMutablePointer(to: &local) { storage in
+                storage.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
+                    guard getsockname(fd, address, &length) == 0, address.pointee.sa_family == sa_family_t(AF_INET) else { return false }
+                    return address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                        $0.pointee.sin_port == sender.sin_port && $0.pointee.sin_addr.s_addr == sender.sin_addr.s_addr
+                    }
+                }
+            }
+            if matches {
+                try require(shutdown(fd, SHUT_WR) == 0, "Could not shut down the local sender")
+                return
+            }
+        }
+        throw Failure("Local test sender socket not found")
+    }
 }
 
 private final class SimulatedWiFiAddress {
@@ -238,7 +260,12 @@ struct Ninebot43Smoke {
         try instrument.reply(acknowledgement(for: afterReconnect))
         try require(transportRecovered.wait(timeout: .now() + 1) == .success,
                     "5-inch RTCP did not notify video-source recovery after rejoin")
-        print("PASS: 4.3-inch waits for BLE; 5-inch rebinds after address loss and reconnects on the same address")
+        try instrument.shutDownLocalSenderWrites()
+        let afterBrokenPipe = try instrument.receive(timeoutMilliseconds: 5_000)
+        try require(afterBrokenPipe.count >= 16, "Missing new 5-inch heartbeat after EPIPE")
+        try instrument.reply(acknowledgement(for: afterBrokenPipe))
+        try require(transportRecovered.wait(timeout: .now() + 1) == .success, "5-inch output did not reopen the broken socket")
+        print("PASS: 4.3-inch waits for BLE; 5-inch reconnects after address loss, same-address rejoin and a broken UDP socket")
     }
 
     private static func testSevenInchReconnect(localAddress: String, frame: H264EncodedFrame) throws {
