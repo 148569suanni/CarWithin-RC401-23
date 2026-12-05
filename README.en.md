@@ -10,17 +10,21 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 
 ## Download and install
 
+**Official CarWithin downloads:** Get the app from this repository’s GitHub Releases. The release assets contain the APK, IPA, and matching source archives.
+
 ### iPhone / iPad
 
-- [Download from GitHub Releases](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10). The current version is **1.0.10 (build 22)**.
-- Download `CarWithin-1.0.10-unsigned.ipa` and sign and install it with an IPA sideloading tool using your own signing setup. Follow any iOS prompts for developer trust or Developer Mode.
-- The minimum installation target is iOS/iPadOS 16.0 on arm64; iOS 15 is not supported. Same-device CarPlay, audio, and background behavior still need testing on iOS 16.x hardware. CarWithin uses private iOS interfaces. Compatibility depends on the device, OS version, and signing setup, and OS updates can affect it.
+[Download iOS 1.0.10 (build 22)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10)
+
+- Under Assets, download `CarWithin-1.0.10-unsigned.ipa`, then sign and install it with your usual sideloading tool. To update an existing installation, reuse the same bundle ID and a compatible signing configuration.
+- Requires iOS/iPadOS 16.0 or later on arm64. On-device CarPlay, audio, and background behavior are not fully tested on iOS 16.x. CarWithin uses private iOS interfaces, so compatibility may need to be rechecked after an OS update.
 
 ### Android
 
-[Download the Android 1.0.10 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.10/CarWithin-Android-1.0.10.apk) · [Android release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.10) · [Setup and supported dashboards](android/README.en.md)
+[Download Android 1.0.10 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.10/CarWithin-Android-1.0.10.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.10) · [Matching source](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.10/CarWithin-Android-1.0.10-source.zip) · [Setup and dashboard compatibility](android/README.en.md)
 
-The Android app requires Android 8.0 or newer and a compatible system CarLife component for same-phone CarLife. Version 1.0.7 (build 3) adds Ninebot 4.3-inch BLE pairing, automatic navigation startup, and per-dashboard display margins. Pairing, wake-up, and projection were verified on a Redmi K30 5G and one Ninebot 4.3-inch dashboard. [Android 1.0.7 source](https://github.com/xmz28/CarWithin/tree/android-v1.0.7/android)
+- Requires Android 8.0 or later. Running CarLife on the same phone requires a compatible CarLife component.
+- If you already have the public build installed, go to Settings → About → Check for updates.
 
 ## What’s new in iOS 1.0.10
 
