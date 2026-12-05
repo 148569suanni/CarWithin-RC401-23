@@ -9,6 +9,7 @@ enum MotorcycleProfile: String, CaseIterable {
     case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
 
     case kove800XHard
+    case benelli552X2024, benelli552X2024Test2, benelli552X2025, benelli552X2026
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
     var transport: Transport {
@@ -25,6 +26,8 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var title: String {
         let names: [Self: String] = [
+            .benelli552X2024: "24款552x", .benelli552X2024Test2: "24款552x 测试2",
+            .benelli552X2025: "25款552x", .benelli552X2026: "26款552x",
             .cfmoto700MT: "春风 700MT-ADV", .cfmoto800MT: "春风 800MT", .cfmoto675SRR: "春风 675SRR",
             .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .zontes368E: "升仕 368E",
             .zontes368G: "升仕 368G", .zontes703RR: "升仕 703RR", .qjSRT550: "钱江 SRT550",
@@ -55,6 +58,8 @@ enum MotorcycleProfile: String, CaseIterable {
 
     var menuTitle: String { isExperimental ? title + CWL("（实验）") : title }
     var width: Int {
+        if self == .benelli552X2024 { return Self.benelliTRK.width }
+        if [.benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return 800 }
         if self == .wuyangNWG150 { return 1024 }
         if self == .ufr150vvl { return 800 }
         if self == .kove800XHard { return 592 }
@@ -64,6 +69,8 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
     }
     var height: Int {
+        if self == .benelli552X2024 { return Self.benelliTRK.height }
+        if [.benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return 480 }
         if self == .wuyangNWG150 { return 600 }
         if self == .ufr150vvl { return 384 }
         if self == .kove800XHard { return 800 }
@@ -85,6 +92,7 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     /// 本田车机固定把自己放在 P2P 网关位。
     var defaultAddress: String {
+        if [.benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return "192.168.0.1" }
         if self == .sundiroNS125LA || self == .kove450RRManIsland2 || self == .kove800XHard { return "192.168.13.1" }
         if self == .zongshenRT150E { return "" }
         return transport == .yunmo ? "192.168.4.1" : ""
@@ -108,6 +116,12 @@ enum MotorcycleProfile: String, CaseIterable {
         }
     }
     var instructions: String {
+        if self == .benelli552X2024 {
+            return CWL("552X 24 款通用 PXC 配置，初始尺寸沿用 TRK 702，实际尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。")
+        }
+        if [.benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) {
+            return CWL("552X EasyConn legacy 配置。先加入仪表 Wi-Fi，退出原厂互联 App 并打开仪表互联页面；默认仪表地址为 192.168.0.1，可按实际网络修改。等待 iPhone 首帧后再连接仪表，画面尺寸以仪表协商为准。此上游移植版本仍待实车复测。")
+        }
         if self == .wuyangNWG150 {
             return CWL("停车后打开仪表手机互联页面，让 iPhone 加入 NWG150- 开头的仪表 Wi-Fi，结束五羊本田 App 的投屏后，在这里启动 CarPlay。源画面为 1024×600，持续出画和延迟仍待实车复测。")
         }
@@ -148,6 +162,17 @@ enum MotorcycleProfile: String, CaseIterable {
         return text
     }
     var pxcProfile: CfmotoProfile {
+        if self == .benelli552X2024 {
+            let reference = Self.benelliTRK.pxcProfile
+            return .init(width: reference.width, height: reference.height, fps: reference.fps,
+                         bitrate: reference.bitrate, label: title,
+                         discoversEasyConn: reference.discoversEasyConn, pxcVariant: reference.pxcVariant)
+        }
+        if [.benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) {
+            // The legacy engine fixes encoding at 30 FPS / 6 Mbps and negotiates the canvas.
+            return .init(width: width, height: height, fps: 30, bitrate: 6_000_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .easyConnLegacy)
+        }
         if self == .wuyangNWG150 {
             return .init(width: width, height: height, fps: 30, bitrate: 4_000_000,
                          label: title, discoversEasyConn: true, pxcVariant: .ns150la,

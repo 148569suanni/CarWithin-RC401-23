@@ -9,7 +9,7 @@ import Foundation
 /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
 final class PxcConnection: @unchecked Sendable {
     enum Variant: Equatable {
-        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl
+        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy
 
         var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
         var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 }
@@ -58,6 +58,10 @@ final class PxcConnection: @unchecked Sendable {
         static let dataNext: UInt16 = 114
     }
 
+    #if canImport(OpenCfMotoCore)
+    private var legacy: EasyConnLegacyBridge?
+    #endif
+
     private let localIP: String
     private var targetIP: String
     private var probePort: UInt16 = Port.probe
@@ -104,10 +108,20 @@ final class PxcConnection: @unchecked Sendable {
         self.dashboard = dashboard
         self.identityProvider = identityProvider
         self.log = log
+        #if canImport(OpenCfMotoCore)
+        if variant == .easyConnLegacy {
+            let destination = targetIP.isEmpty ? (Self.gateway(for: localIP) ?? "") : targetIP
+            legacy = EasyConnLegacyBridge(localIP: localIP, targetIP: destination, port: Port.probe,
+                                          phone: phone, log: log)
+        }
+        #endif
     }
 
     /// 仪表在媒体配置里要求的实际编码尺寸（已按 16 对齐）。
     var mediaSize: MediaSize {
+        #if canImport(OpenCfMotoCore)
+        if let legacy { return legacy.mediaSize }
+        #endif
         condition.lock(); defer { condition.unlock() }
         return negotiated
     }
@@ -159,7 +173,7 @@ final class PxcConnection: @unchecked Sendable {
         let requestedExtension = body.count >= 30 ? body[body.startIndex + 29] : 0
         let extensionFlag: UInt8?
         switch variant {
-        case .standard, .qj600RS, .ns150gx25, .ufr150vvl: extensionFlag = requestedExtension
+        case .easyConnLegacy, .standard, .qj600RS, .ns150gx25, .ufr150vvl: extensionFlag = requestedExtension
         case .yilianTravel: extensionFlag = nil
         case .ns150la: extensionFlag = nil
         case .ns125la: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
@@ -169,7 +183,7 @@ final class PxcConnection: @unchecked Sendable {
             : MediaSize(width: width & ~1, height: height % 2 == 0 ? height : height + 1, fps: fps)
         let replyEncoder: UInt32
         switch variant {
-        case .standard, .qj600RS, .ns150gx25, .ufr150vvl: replyEncoder = encoder == 0 ? 2 : encoder
+        case .easyConnLegacy, .standard, .qj600RS, .ns150gx25, .ufr150vvl: replyEncoder = encoder == 0 ? 2 : encoder
         case .ns150la, .ns125la: replyEncoder = 3
         case .yilianTravel: replyEncoder = 0
         }
@@ -182,6 +196,12 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     func start() throws {
+        #if canImport(OpenCfMotoCore)
+        if let legacy { try legacy.start(); return }
+        #endif
+        #if !canImport(OpenCfMotoCore)
+        if variant == .easyConnLegacy { throw TailingError.protocolFailure("EasyConn legacy requires OpenCfMotoCore") }
+        #endif
         if discoversEasyConn {
             // NS150LA and NS150GX (2025) hotspots use the fixed PXC probe port without mDNS.
             if !variant.skipsEasyConnDiscovery, let endpoint = EasyConnDiscovery.find(expected: targetIP.isEmpty ? nil : targetIP) {
@@ -639,6 +659,9 @@ final class PxcConnection: @unchecked Sendable {
     // MARK: - 逐帧发送
 
     func waitForH264Request() throws {
+        #if canImport(OpenCfMotoCore)
+        if let legacy { try legacy.waitForH264Request(); return }
+        #endif
         condition.lock()
         defer { condition.unlock() }
         let deadline = Date().addingTimeInterval(10)
@@ -650,6 +673,9 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     func sendH264(_ accessUnit: Data, keyframe: Bool = false) throws {
+        #if canImport(OpenCfMotoCore)
+        if let legacy { try legacy.sendH264(accessUnit, keyframe: keyframe); return }
+        #endif
         guard accessUnit.count > 4, accessUnit.count <= 8 * 1_024 * 1_024,
               accessUnit.prefix(4) == Data([0, 0, 0, 1]) else {
             throw TailingError.protocolFailure("H.264 Annex B 帧无效或过长")
@@ -675,6 +701,9 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     func sendEmptyFrame() throws {
+        #if canImport(OpenCfMotoCore)
+        if let legacy { try legacy.checkHealth(); return }
+        #endif
         try writeVideo(Data(repeating: 0, count: 4))
     }
 
@@ -692,6 +721,9 @@ final class PxcConnection: @unchecked Sendable {
     private var isClosed: Bool { condition.lock(); defer { condition.unlock() }; return closed }
 
     func checkHealth() throws {
+        #if canImport(OpenCfMotoCore)
+        if let legacy { try legacy.checkHealth(); return }
+        #endif
         condition.lock()
         defer { condition.unlock() }
         try checkLocked()
@@ -724,6 +756,9 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     func close() {
+        #if canImport(OpenCfMotoCore)
+        if let legacy { legacy.close(); return }
+        #endif
         condition.lock()
         if closed { condition.unlock(); return }
         closed = true

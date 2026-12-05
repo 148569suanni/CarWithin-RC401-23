@@ -21862,6 +21862,66 @@
         }
       }
     },
+    "24款552x" : {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2024 552X"
+          }
+        }
+      }
+    },
+    "24款552x 测试2" : {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2024 552X Test 2"
+          }
+        }
+      }
+    },
+    "25款552x" : {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2025 552X"
+          }
+        }
+      }
+    },
+    "26款552x" : {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2026 552X"
+          }
+        }
+      }
+    },
+    "552X 24 款通用 PXC 配置，初始尺寸沿用 TRK 702，实际尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。" : {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generic 2024 552X PXC preset, initially using the TRK 702 canvas. The dashboard negotiates the actual size. If video is unavailable, try 2024 552X Test 2. Join the dashboard Wi-Fi and open its connection page before starting CarPlay."
+          }
+        }
+      }
+    },
+    "552X EasyConn legacy 配置。先加入仪表 Wi-Fi，退出原厂互联 App 并打开仪表互联页面；默认仪表地址为 192.168.0.1，可按实际网络修改。等待 iPhone 首帧后再连接仪表，画面尺寸以仪表协商为准。此上游移植版本仍待实车复测。" : {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "552X EasyConn legacy preset. Join the dashboard Wi-Fi, close the manufacturer app and open the dashboard connection page. The default dashboard address is 192.168.0.1 and can be edited. The dashboard connects after the first decoded iPhone frame; it negotiates the canvas. This upstream port still requires vehicle retesting."
+          }
+        }
+      }
+    },
     "贝纳利 TRK 502/702/702X" : {
       "localizations" : {
         "en" : {
