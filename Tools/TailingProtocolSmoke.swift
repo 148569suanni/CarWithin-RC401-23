@@ -261,6 +261,7 @@ struct TailingTests {
         try cfmotoNegotiationSmoke()
         let stableIdentity = try TailingIdentity.generate()
         try ns150gx25Session(identity: stableIdentity)
+        try cfmoto800MTXSession(identity: stableIdentity)
         try ns150laSession(delayedProbe: true)
         try cancelNS150LAWakeProbe()
         // The remote-video-close case initiates teardown on a worker. Run it last among fixed-port cases.

@@ -9,7 +9,7 @@ import Foundation
 /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
 final class PxcConnection: @unchecked Sendable {
     enum Variant: Equatable {
-        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D
+        case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX
 
         var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
         var reverseMediaPorts: (media: UInt16, video: UInt16) { self == .zontes150D ? (10711, 10710) : (10921, 10920) }
@@ -42,6 +42,7 @@ final class PxcConnection: @unchecked Sendable {
         static let queryStatus: UInt32 = 0x10430
         static let queryTime: UInt32 = 0x10450
         static let updateNotice: UInt32 = 0x104a0
+        static let syncTime: UInt32 = 0x10600
         static let queryWeather: UInt32 = 0x10630
         static let instrumentLog: UInt32 = 0x10780
         static let clientInfoAck: UInt32 = 0x10040
@@ -163,7 +164,13 @@ final class PxcConnection: @unchecked Sendable {
         // Encoding is a peer protocol field, not a proven 0/2-only enumeration.
         guard body.count >= 4 else { throw TailingError.protocolFailure("仪表媒体配置缺少完整尺寸") }
         let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
-        guard (240...1920).contains(width), (240...1080).contains(height) else {
+        let validBounds: Bool
+        if variant == .cfmoto800MTX {
+            validBounds = (240...1920).contains(width) && (240...1920).contains(height) && width * height <= 1920 * 1080
+        } else {
+            validBounds = (240...1920).contains(width) && (240...1080).contains(height)
+        }
+        guard validBounds else {
             throw TailingError.protocolFailure("仪表媒体尺寸超出安全范围：\(width)×\(height)")
         }
         let reportedFPS = body.count >= 8 ? body.uint32LE(4) : nil
@@ -174,17 +181,18 @@ final class PxcConnection: @unchecked Sendable {
         let requestedExtension = body.count >= 30 ? body[body.startIndex + 29] : 0
         let extensionFlag: UInt8?
         switch variant {
-        case .easyConnLegacy, .standard, .qj600RS, .ns150gx25, .ufr150vvl: extensionFlag = requestedExtension
+        case .easyConnLegacy, .standard, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX: extensionFlag = requestedExtension
         case .yilianTravel, .zontes150D: extensionFlag = nil
         case .ns150la: extensionFlag = nil
         case .ns125la: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
         }
         let yilian = variant == .yilianTravel
-        let size = yilian ? MediaSize(width: width & ~15, height: height & ~15, fps: fps)
+        let size = (yilian || variant == .cfmoto800MTX)
+            ? MediaSize(width: width & ~15, height: height & ~15, fps: fps)
             : MediaSize(width: width & ~1, height: height % 2 == 0 ? height : height + 1, fps: fps)
         let replyEncoder: UInt32
         switch variant {
-        case .easyConnLegacy, .standard, .qj600RS, .ns150gx25, .ufr150vvl: replyEncoder = encoder == 0 ? 2 : encoder
+        case .easyConnLegacy, .standard, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX: replyEncoder = encoder == 0 ? 2 : encoder
         case .ns150la, .ns125la: replyEncoder = 3
         case .zontes150D: replyEncoder = 2
         case .yilianTravel: replyEncoder = 0
@@ -440,7 +448,9 @@ final class PxcConnection: @unchecked Sendable {
                 "time": utc, "currentTime": utc + Int64(zone.secondsFromGMT()) * 1_000,
                 "currentTimeZone": zone.identifier
             ]))
-        case Command.queryTime where variant == .ns125la:
+        case Command.syncTime where variant == .cfmoto800MTX:
+            try travelClockReply(socket, request)
+        case Command.queryTime where variant == .ns125la || variant == .cfmoto800MTX:
             log("\(dashboard) 仪表请求同步时间")
             try reply(socket, request, payload: try Self.queryTimeReply())
         case Command.heartbeat:
@@ -463,7 +473,7 @@ final class PxcConnection: @unchecked Sendable {
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
-            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel), Self.needsGenericAck(request.command) {
+            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel || variant == .cfmoto800MTX), Self.needsGenericAck(request.command) {
                 try reply(socket, request, payload: Data())
                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
             }
@@ -527,16 +537,17 @@ final class PxcConnection: @unchecked Sendable {
             "phoneModel": phone.model,
             "phoneOsVersion": phone.systemVersion,
             "phoneOs": variant.packageName == nil ? "iOS" : "Android",
-            "package": packageOverride ?? variant.packageName ?? phone.package,
+            "package": packageOverride ?? variant.packageName ?? (variant == .cfmoto800MTX ? discoveryPackage : nil) ?? phone.package,
             "versionCode": variant == .ns125la ? 100 : phone.versionCode,
             "token": 0,
             "pubkey": try identity.publicKey().base64EncodedString(),
             "encryptedHUID": signature.base64EncodedString(),
             "bluetoothName": "CarWithin",
             "supportH264IFrame": true,
-            "supportFunction": variant == .ns125la ? supportFunction : 0,
+            "supportFunction": variant == .cfmoto800MTX ? 128 : (variant == .ns125la ? supportFunction : 0),
             "appVersionFingerPrint": variant == .ns125la ? "1.0.0" : "carwithin"
         ]
+        if variant == .cfmoto800MTX { replyObject["supportSyncCorrectTime"] = false }
         if variant.packageName != nil { replyObject["supportFunctionEx"] = 0 }
         if variant == .zontes150D {
             condition.lock()

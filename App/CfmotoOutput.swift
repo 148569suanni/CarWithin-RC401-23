@@ -277,7 +277,7 @@ final class CfmotoOutput {
                         }
                     } catch {
                         if active {
-                            if profile.discoversEasyConn && !profile.pxcVariant.respondsToEveryPull && profile.pxcVariant != .easyConnLegacy {
+                            if profile.discoversEasyConn && !profile.pxcVariant.respondsToEveryPull && profile.pxcVariant != .easyConnLegacy && profile.pxcVariant != .cfmoto800MTX {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
                             }

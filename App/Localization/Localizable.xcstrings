@@ -15046,6 +15046,23 @@
         }
       }
     },
+    "春风 800MT-X" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CFMOTO 800MT-X"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "春风 800MT-X"
+          }
+        }
+      }
+    },
     "昵称与展示" : {
       "localizations" : {
         "en" : {
@@ -24717,6 +24734,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已通过新大洲本田 NS150GX（25 款）实车投屏验证。先在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi 并退出原厂新大洲本田 App，打开仪表手机互联页面，再在这里启动 CarPlay。仪表 IP 留空时自动取本机网段 .1（默认 192.168.49.1）。投屏窗口为 800×350，声音沿用 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。"
+          }
+        }
+      }
+    },
+    "停车后彻底退出官方春风 App。使用左手把菜单按键（短按 ENT → 选择「手机互联」→ 短按 ENT）打开 800MT-X 仪表的 MotoPlay 二维码页面，可在此页「扫码仪表二维码」导入 Wi-Fi 信息，再在 iPhone 系统设置加入仪表 Wi-Fi 后启动 CarPlay。源画面为 800×944 竖屏（按仪表上报尺寸动态协商），声音走 iPhone 或头盔蓝牙，操作在手机端完成；实车出画、锁屏与重连仍待验证。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When parked, force-quit the official CFMOTO app. Use the left handlebar menu switch (press ENT → select Phone Link / MotoPlay → press ENT) to open the 800MT-X MotoPlay QR page, optionally scan the QR here to fill Wi-Fi settings, join the instrument Wi-Fi in iPhone Settings, then start CarPlay. Source canvas is 800×944 portrait (negotiated to the instrument's reported size); audio stays on iPhone or helmet Bluetooth and CarPlay is operated on iPhone. Real-bike projection, lock-screen, and reconnect behavior are still pending verification."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停车后彻底退出官方春风 App。使用左手把菜单按键（短按 ENT → 选择「手机互联」→ 短按 ENT）打开 800MT-X 仪表的 MotoPlay 二维码页面，可在此页「扫码仪表二维码」导入 Wi-Fi 信息，再在 iPhone 系统设置加入仪表 Wi-Fi 后启动 CarPlay。源画面为 800×944 竖屏（按仪表上报尺寸动态协商），声音走 iPhone 或头盔蓝牙，操作在手机端完成；实车出画、锁屏与重连仍待验证。"
           }
         }
       }

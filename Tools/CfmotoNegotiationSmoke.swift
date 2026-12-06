@@ -61,6 +61,17 @@ func cfmotoNegotiationSmoke() throws {
     precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: nil) == nil)
     precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: "198.51.100.2") == nil)
     precondition(PxcConnection.ns150laRetryAddress(initial: initial, current: "192.0.2.1") == nil)
+    let mtxBody = body(800, 951, 0, 2) + Data(repeating: 0, count: 17) + Data([1])
+    let mtx = try PxcConnection.captureConfiguration(mtxBody, variant: .cfmoto800MTX)
+    precondition(mtx.size == .init(width: 800, height: 944, fps: 30) && mtx.encoder == 2 && mtx.extensionFlag == 1)
+    precondition(mtx.replyPayload == Data([2, 0, 0, 0, 0x20, 0x03, 0xb0, 0x03, 1]))
+    let mtxHD = try PxcConnection.captureConfiguration(body(720, 1280), variant: .cfmoto800MTX)
+    precondition(mtxHD.size == .init(width: 720, height: 1280, fps: 30))
+    for (rejectedBody, variant) in [(body(720, 1280), PxcConnection.Variant.standard),
+                                    (body(1200, 1920), PxcConnection.Variant.cfmoto800MTX)] {
+        do { _ = try PxcConnection.captureConfiguration(rejectedBody, variant: variant); fatalError("Accepted out-of-bounds PXC media size") }
+        catch TailingError.protocolFailure { }
+    }
     for invalid in [Data(), Data([0, 4, 0]), body(0, 480), body(65535, 480), body(800, 0)] {
         do { _ = try PxcConnection.validatedMediaSize(invalid); fatalError("Accepted invalid PXC media configuration") }
         catch TailingError.protocolFailure { }
@@ -258,4 +269,120 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     try ns150gxExpect(Int(header.uint32LE(0)) == sample.count, "NS150GX H.264 frame length")
     try ns150gxExpect(try video.readExactly(sample.count, timeout: 2) == sample, "NS150GX H.264 frame bytes")
     print("PASS: NS150GX (2025) PXC handshake, 0x103b0 redaction, 9B 800x350 reply and pull-paced H.264")
+}
+
+func cfmoto800MTXSession(identity: TailingIdentity) throws {
+    let address = "127.0.0.1"
+    let probe = try TailingSocket.listening(localIP: address, port: 10930)
+    defer { probe.close() }
+    let phone = TailingPhoneInfo(package: "com.cfmoto.cfmotointernational", versionCode: 18, model: "iPhone",
+                                 systemVersion: "18.0", width: 800, height: 944, rotation: 0)
+    let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "春风 800MT-X",
+                                   identityProvider: { identity }, discoversEasyConn: false, variant: .cfmoto800MTX,
+                                   log: { _ in })
+    defer { connection.close() }
+    let started = DispatchSemaphore(value: 0)
+    let startError = NS150GXBox<Error?>(nil)
+    DispatchQueue.global().async {
+        defer { started.signal() }
+        do { try connection.start() }
+        catch { startError.set(error) }
+    }
+    func connect(_ port: UInt16) throws -> TailingSocket {
+        let socket = try TailingSocket.create()
+        try socket.connect(localIP: address, remoteIP: address, port: port)
+        return socket
+    }
+    func control(_ socket: TailingSocket, _ command: UInt32, _ payload: Data = Data()) throws -> TailingProtocol.Control {
+        try socket.write(TailingProtocol.control(command, payload: payload))
+        return try TailingProtocol.readControl { try socket.readExactly($0, timeout: 2) }
+    }
+    func media(_ socket: TailingSocket, _ command: UInt16, token: UInt32 = 1, _ payload: Data = Data()) throws -> TailingProtocol.Auxiliary {
+        try socket.write(TailingProtocol.auxiliary(command, token: token, payload: payload))
+        return try TailingProtocol.readAuxiliary { try socket.readExactly($0, timeout: 2) }
+    }
+
+    let probeSocket = try acceptNS150GXProbe(probe, address: address)
+    defer { probeSocket.close() }
+    let probeReq = try TailingProtocol.readControl { try probeSocket.readExactly($0, timeout: 2) }
+    try ns150gxExpect(probeReq.command == 0x70000010, "800MT-X 10930 probe command")
+    try probeSocket.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": true])))
+
+    let main = try connect(10922)
+    defer { main.close() }
+    try ns150gxExpect(try control(main, 0x10000).command == 0x10001, "800MT-X primary channel")
+    let infoAck = try control(main, 0x10010, try TailingProtocol.json([
+        "HUName": "CFMOTO-800MTX", "HUID": "6WWV-SIMULATED-HUID", "channel": "37426",
+        "version_name": "CFDL26.2.3.0.5", "supportFunction": 128, "supportScreenTouch": true
+    ]))
+    try ns150gxExpect(infoAck.command == 0x10011, "800MT-X clientInfo reply")
+    let infoJSON = try TailingProtocol.object(infoAck.payload)
+    try ns150gxExpect((infoJSON["supportFunction"] as? Int) == 128, "800MT-X supportFunction 128")
+    try ns150gxExpect((infoJSON["supportSyncCorrectTime"] as? Bool) == false, "800MT-X supportSyncCorrectTime false")
+    try ns150gxExpect((infoJSON["phoneOs"] as? String) == "iOS", "800MT-X phoneOs iOS")
+    try ns150gxExpect(infoJSON["supportScreenTouch"] == nil, "800MT-X does not advertise touch")
+
+    let secondary = try connect(10922)
+    defer { secondary.close() }
+    try ns150gxExpect(try control(secondary, 0x20000).command == 0x20001, "800MT-X secondary channel")
+
+    let snAck = try control(secondary, 0x103e0, try TailingProtocol.json(["sn": "TEST800MTX"]))
+    try ns150gxExpect(snAck.command == 0x103e1, "800MT-X CHECK_SN ack")
+    let snResult = try TailingProtocol.readControl { try secondary.readExactly($0, timeout: 2) }
+    try ns150gxExpect(snResult.command == 0x201c0, "800MT-X CHECK_SN_RESULT")
+    let snJSON = try TailingProtocol.object(snResult.payload)
+    try ns150gxExpect((snJSON["isOk"] as? Bool) == true && (snJSON["client_set"] as? String) == "easy_conn", "800MT-X SN result")
+
+    for (cmd, body) in [(UInt32(0x10780), Data("{\"log\":\"ok\"}".utf8)),
+                        (UInt32(0x103a0), Data("{\"port\":21}".utf8)),
+                        (UInt32(0x10020), Data("{\"music\":1}".utf8)),
+                        (UInt32(0x104a0), Data("{}".utf8))] {
+        let ack = try control(secondary, cmd, body)
+        try ns150gxExpect(ack.command == cmd &+ 1 && ack.payload.isEmpty, "800MT-X CFDL26 notify ack for 0x\(String(cmd, radix: 16))")
+    }
+
+    var validTime = Data(repeating: 0, count: 16)
+    validTime[0] = 0xfe; validTime[1] = 0xff; validTime[8] = 1
+    validTime.append(contentsOf: "2026-12-06 11:30:00.123000000".utf8)
+    let timeSyncEcho = try control(secondary, 0x10600, validTime)
+    try ns150gxExpect(timeSyncEcho.command == 0x10601 && timeSyncEcho.payload == validTime, "800MT-X HU_TIME_SYNC echoes valid bike stamp")
+
+    var epochTime = Data(repeating: 0, count: 16)
+    epochTime.append(contentsOf: "1970-01-01 00:00:05.000000000".utf8)
+    let timeSyncPhone = try control(secondary, 0x10600, epochTime)
+    try ns150gxExpect(timeSyncPhone.command == 0x10601 && timeSyncPhone.payload.count == 45, "800MT-X HU_TIME_SYNC 1970 fallback length")
+    let fallbackStamp = String(decoding: timeSyncPhone.payload[16..<45], as: UTF8.self)
+    try ns150gxExpect(!fallbackStamp.hasPrefix("1970") && fallbackStamp.contains(":"), "800MT-X HU_TIME_SYNC 1970 replaced by phone time")
+
+    let queryTime = try control(secondary, 0x10450)
+    try ns150gxExpect(queryTime.command == 0x10451, "800MT-X HU_QUERY_TIME reply")
+    let queryTimeJSON = try TailingProtocol.object(queryTime.payload)
+    try ns150gxExpect((queryTimeJSON["dateTime"] as? String)?.isEmpty == false, "800MT-X HU_QUERY_TIME JSON dateTime")
+
+    let aux = try connect(10921)
+    defer { aux.close() }
+    var configBody = Data()
+    configBody.appendLE(UInt16(800)); configBody.appendLE(UInt16(951))
+    configBody.appendLE(UInt32(0)); configBody.appendLE(UInt32(2))
+    configBody.append(Data(repeating: 0, count: 17) + Data([1]))
+    let configAck = try media(aux, 16, token: 42, configBody)
+    try ns150gxExpect(configAck.command == 17 && configAck.token == 42 && configAck.payload == Data([2, 0, 0, 0, 0x20, 0x03, 0xb0, 0x03, 1]),
+                      "800MT-X 800x951->800x944 9B capture reply")
+    let startAck = try media(aux, 112, token: 43)
+    try ns150gxExpect(startAck.command == 113 && startAck.token == 43, "800MT-X media dataStart reply")
+
+    let video = try connect(10920)
+    defer { video.close() }
+    try ns150gxExpect(started.wait(timeout: .now() + 4) == .success, "800MT-X handshake completed")
+    if let error = startError.get() { throw error }
+    try ns150gxExpect(connection.mediaSize == .init(width: 800, height: 944, fps: 30), "800MT-X negotiated 800x944@30")
+
+    let sample = Data([0, 0, 0, 1, 0x67, 0x42, 0x00, 0x1f, 0, 0, 0, 1, 0x65, 0x88])
+    try video.write(TailingProtocol.auxiliary(114, token: 101))
+    try connection.waitForH264Request()
+    try connection.sendH264(sample, keyframe: true)
+    let header = try video.readExactly(4, timeout: 2)
+    try ns150gxExpect(Int(header.uint32LE(0)) == sample.count, "800MT-X H.264 frame length")
+    try ns150gxExpect(try video.readExactly(sample.count, timeout: 2) == sample, "800MT-X H.264 frame bytes")
+    print("PASS: 春风 800MT-X CFDL26 握手、时钟同步、通知应答、800×951→800×944 协商与 H.264 拉帧")
 }
