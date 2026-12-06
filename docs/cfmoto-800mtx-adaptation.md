@@ -1,17 +1,28 @@
 # 春风 800MT-X（实验）适配记录
 
-当前为实验性适配档位（基于 CarWithin iOS 1.0.10 / Android 1.0.10 基线），面向 **CFMOTO 800MT-X** 原厂 7 寸竖屏拉力 TFT 仪表（MotoPlay / EasyConn / PXC 协议），尚未完成真车验收。
+当前为实验性适配档位（基于 CarWithin iOS 1.0.10 / Android 1.0.10 基线），面向 **CFMOTO 800MT-X** 原厂 7 寸竖屏拉力 TFT 仪表（MotoPlay / EasyConn / PXC 协议）。iOS 端已完成首次实车出画抓日志并针对断连与显示比例优化，Android 端本轮未改动。
 
 ## 档案与参数
 
-| 项 | iOS | Android |
+| 项 | iOS | Android（待同步实车结果） |
 |---|---|---|
-| 菜单 | 春风 → 春风 800MT-X（实验），保存编号 `61` | 春风 → 春风 800MT-X（实验），枚举 `CFMOTO_800MTX` |
-| 传输类型 | `PxcConnection.Variant.cfmoto800MTX`（`discoversEasyConn = true`） | `StreamProfile.Transport.CFMOTO_800MTX_TCP`（`usesNamedAp = true`） |
-| 默认画布 | `800×944` 竖屏、30 FPS、3.5 Mbit/s（H.264 Baseline） | `800×944` 竖屏、30 FPS、3.5 Mbit/s（H.264 Baseline） |
-| 尺寸协商 | 接受竖屏最高 `1920`（总像素 `≤ 1920×1080`），按 16 像素对齐（例：`800×951 → 800×944`） | 接受竖屏最高 `1920`（总像素 `≤ 1920×1080`），按 16 像素对齐（例：`800×951 → 800×944`） |
-| 控制通道 | `CLIENT_INFO` 声明 `supportFunction=128`、`supportSyncCorrectTime=false`（不声明触控）；响应 `0x10600`（时间同步，回显有效时间戳或兜底本机时间）、`0x10450`（时间查询）及 CFDL26 通知帧（`0x10780`/`0x103a0`/`0x10020`/`0x104a0` 等）自动回 `cmd+1` 空确认 | 同左 |
-| 断线恢复 | 启用 3 分钟指数退避重连及视频重连看门狗 | 按现有 EasyConn/MirrorSession 链路运行 |
+| 菜单 | 春风 → 春风 800MT-X（实验），保存编号 `61`（保留上游预留位 `54`） | 春风 → 春风 800MT-X（实验），枚举 `CFMOTO_800MTX` |
+| 传输类型 | `PxcConnection.Variant.cfmoto800MTX`（`discoversEasyConn = true`，`skipsEasyConnDiscovery = true`，直连网关 `192.168.49.1:10930` 省去 4 s mDNS 等待） | `StreamProfile.Transport.CFMOTO_800MTX_TCP`（`usesNamedAp = true`） |
+| 默认画布 | `448×736` 竖屏、30 FPS、3.5 Mbit/s（H.264 Baseline，与实车 `460×750` 对齐后 1:1 零缩放输出；物理宽按 `width/height` 折算） | `800×944` 竖屏、30 FPS、3.5 Mbit/s（H.264 Baseline） |
+| 尺寸协商 | 接受竖屏最高 `1920`（总像素 `≤ 1920×1080`），按 16 像素对齐（实车 `460×750 → 448×736`，同时兼容 `800×951 → 800×944`） | 同左 |
+| 控制通道 | `CLIENT_INFO` 声明 `supportFunction=128`、`supportSyncCorrectTime=false`（不声明触控）；在 `TCP 10922` 的 `0x10000`（`CAR_CTRL`）与 `0x20000`（`CAR_DATA`）两条通道上各每 **2 s 主动发 `0x70000000` 心跳**，静默消费 `0x70000001`/`0x201c1`；响应 `0x104a0`、`0x10600`、`0x10450` 及其他偶数通知帧 | 尚未补齐双通道主动心跳 |
+| 断线恢复 | 活动视频/控制通道收到对端 FIN 立即触发重连；启用 3 分钟指数退避重连及视频重连看门狗 | 按现有 EasyConn/MirrorSession 链路运行 |
+
+## 实车观测记录（iOS 2026-12-06，已脱敏）
+
+- **网络**：仪表热点网段 `192.168.49.x`，网关 `192.168.49.1:10930`，不广播 `_EasyConn._tcp.` mDNS；iPhone 可直接加入热点并完成握手。
+- **身份特征**：`HUName` 形如 `CFMOTO-xxxxxx`，`HUID` 前缀 `CRCP`，`channel=66660732`，`flavor=65536`（属 `CRCP` 竖屏固件家族，类似 OpenCfMoto `Nk800Profile`）。
+- **媒体配置**：`CONFIG_CAPTURE`（376 B）上报 `460×750`、`wantFps=0`、`encoder=2`、`bitrate=4,194,304`、`ext=0`；16 像素对齐后 `448×736@30` 正常出画（`~28 FPS`）。
+- **已修复问题**：
+  1. 仪表自身不发控制心跳，原实现连续 56/56 次会话在 `SN` 校验后 `7.11 s`（p10–p90 波动仅 `55 ms`）被仪表 `RST (errno 54)` 断开 → 在 `CAR_CTRL` 和 `CAR_DATA` 两条 `10922` 通道上分别每 `2.0 s` 主动发送 `0x70000000`。
+  2. 每次连接/重连固定阻塞 `4.0 s` 等待 mDNS → 设置 `skipsEasyConnDiscovery = true` 直连网关 `10930`。
+  3. 原 `800×944` 画布在 `448×736` 内等比缩放为 `448×529`，上下各留约 `104 px` 黑边且图标文字缩小为 `0.56×` → 改为 `448×736` 1:1 竖屏画布并按竖屏比例折算 `widthPhysicalMM`（如需避让仪表右下角原厂车速浮窗，可在「设置 → CarPlay 显示区域」调整底部边距）。
+  4. `NativeReceiver` 漏记 `cfmoto800MTX` 的 `lastInstrumentVideoAt` 导致回连后误报「未恢复新画面」→ 已补齐状态更新与恢复分支。
 
 ## 原厂仪表进入步骤（参考 800MT-X 使用说明书）
 
@@ -21,14 +32,16 @@
 4. **Android**：选择「春风 800MT-X（实验）」，按仪表实际连接方式使用 AP 热点或 WLAN 直连扫描（匹配 `CFMOTO-*` / `DIRECT-CFMOTO-*`），先测动态测试图再启动本机 CarLife。
 5. 800MT-X 仪表不支持触控回传与 CarPlay 车把按键控制，交互在手机端或语音完成，音频走手机或头盔蓝牙。
 
-## 待实车验收清单
+## 实车验收清单
 
-- [ ] 核对 800MT-X 实车连接方式（标准热点 AP 还是 Wi-Fi Direct P2P，iPhone 能否直接加入热点）
-- [ ] 记录 `CLIENT_INFO` 原始身份（`HUName`、`HUID`、`channel`、`version_name`）及 `CONFIG_CAPTURE` 上报的真实竖屏像素尺寸
-- [ ] 验证首次出画、`0x10600` 仪表时间不跳变、导航持续刷新与画面比例
+- [x] 核对 800MT-X 实车连接方式（iPhone 可直接加入仪表热点，网段 `192.168.49.x`，网关 `192.168.49.1:10930`，无 mDNS）
+- [x] 记录 `CLIENT_INFO` 身份特征（`CRCP` 前缀、`channel=66660732`、`flavor=65536`）及 `CONFIG_CAPTURE` 真实竖屏尺寸（`460×750 → 448×736`）
+- [x] 验证首次出画（CarPlay 主屏与高德地图正常显示）
+- [ ] 复测双通道主动心跳修复后的长时稳定连接（不再 7 秒断连）
+- [ ] 复测 `448×736` 满屏无黑边比例、图标/字号大小及右下角车速浮窗避让效果
 - [ ] 验证息屏/锁屏续投、熄火断连重连及与头盔蓝牙音频共存情况
 
 ## 参考依据
 
 - 春风 800MT-X（CF800-11 / CF800-11A）原厂电子使用说明书
-- [OpenCfMoto](https://github.com/zanderp/open-cfmoto) `Cfdl26PortraitProfile` 公开协议特征（`AGPL-3.0-or-later`）
+- [OpenCfMoto](https://github.com/zanderp/open-cfmoto) `Nk800Profile`（`CRCP` 双通道 `0x70000000` 主动心跳）与 `Cfdl26PortraitProfile` 公开协议特征（`AGPL-3.0-or-later`）

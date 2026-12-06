@@ -797,6 +797,7 @@ final class NativeReceiver {
                         else { self.zeeho.append(data, codec: codec, keyframe: keyframe) }
                     }
                     if configuration.ninebotAddress != nil || configuration.cfmotoProfile != nil ||
+                        configuration.motorcycleProfile == .cfmoto800MTX ||
                         (configuration.zeehoAddress != nil && configuration.zeehoProfile == .zeeho62) {
                         if self.lastInstrumentVideoAt != nil || keyframe {
                             if self.lastInstrumentVideoAt == nil || self.instrumentVideoStale {

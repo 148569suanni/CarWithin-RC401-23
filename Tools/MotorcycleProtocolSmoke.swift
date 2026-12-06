@@ -64,10 +64,10 @@ final class ThinkerRideBLE {
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant == .easyConnLegacy } == Array(benelli.dropFirst()),
                    "legacy engine is restricted to the three explicit 552X compatibility presets")
         let mtx800 = MotorcycleProfile.cfmoto800MTX.pxcProfile
-        try expect(mtx800.width == 800 && mtx800.height == 944 && mtx800.fps == 30 && mtx800.bitrate == 3_500_000
+        try expect(mtx800.width == 448 && mtx800.height == 736 && mtx800.fps == 30 && mtx800.bitrate == 3_500_000
                    && mtx800.discoversEasyConn && mtx800.pxcVariant == .cfmoto800MTX
                    && !mtx800.acknowledgesInstrumentLog && mtx800.packageOverride == nil,
-                   "800MT-X uses 800x944 portrait PXC settings")
+                   "800MT-X uses 448x736 portrait PXC settings")
         try expect(MotorcycleProfile.cfmoto800MTX.menuTitle.hasSuffix(CWL("（实验）")),
                    "800MT-X remains marked experimental until verified on vehicle")
         let nwg = MotorcycleProfile.wuyangNWG150.pxcProfile
