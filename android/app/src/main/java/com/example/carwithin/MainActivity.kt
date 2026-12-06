@@ -121,7 +121,7 @@ private val instrumentBrands = listOf(
     "极核" to listOf(InstrumentModel.ZEEHO, InstrumentModel.ZEEHO_AE5I, InstrumentModel.ZEEHO_SEPLUS, InstrumentModel.ZEEHO_AE2, InstrumentModel.ZEEHO_AE4I),
     "春风" to listOf(InstrumentModel.CFMOTO_5, InstrumentModel.CFMOTO_62, InstrumentModel.CFMOTO_700MT,
         InstrumentModel.CFMOTO_800MT, InstrumentModel.CFMOTO_675SRR, InstrumentModel.CFMOTO_500SR),
-    "本田" to listOf(InstrumentModel.HONDA_NS150LA, InstrumentModel.HONDA_NS125LA, InstrumentModel.HONDA_NS150GX),
+    "本田" to listOf(InstrumentModel.HONDA_NS150LA, InstrumentModel.HONDA_NS125LA, InstrumentModel.HONDA_NS150GX, InstrumentModel.HONDA_NWG150),
     "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E),
     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK),
     "无极" to listOf(InstrumentModel.VOGE_DS800X, InstrumentModel.VOGE_SR150C),
