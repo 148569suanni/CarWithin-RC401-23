@@ -84,6 +84,15 @@ code += '    func checkBrands() {\n' + brands + '''
             precondition(defaults.integer(forKey: "headUnitOutputV2") == id)
             precondition(HeadUnitOutput.menuOrder.filter { $0 == expected }.count == 1)
         }
+        precondition(HeadUnitOutput(rawValue: 54) == nil)
+        for (id, expected) in [(55, HeadUnitOutput.benelli552X2024), (56, .benelli552X2024Test2),
+                               (57, .benelli552X2025), (58, .benelli552X2026), (59, .zeehoAE3)] {
+            defaults.set(id, forKey: "headUnitOutputV2")
+            restore()
+            precondition(outputMode == expected && expected.rawValue == id)
+            persistSelection()
+            precondition(defaults.integer(forKey: "headUnitOutputV2") == id)
+        }
         checkBrands()
         precondition(HeadUnitOutput.zxmoto820r.eylink && !HeadUnitOutput.zxmoto25.eylink && !HeadUnitOutput.zxmoto26.eylink)
         precondition(HeadUnitOutput.kove450RR.motorcycleProfile?.transport == .erya)
