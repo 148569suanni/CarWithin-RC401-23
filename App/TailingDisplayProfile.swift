@@ -131,6 +131,7 @@ enum TailingDisplayProfile: Equatable, Sendable {
         // 按面板像素向 CarPlay 请求画面，缩放时才能一比一，不白白放大 2 倍。
         case .zeehoAE4i: return InstrumentFrameSize(width: 2048, height: 968)
         case .zeehoAE5i: return InstrumentFrameSize(width: 1024, height: 484)
+        case .zeehoAE3: return InstrumentFrameSize(width: 1600, height: 770)
         }
     }
 
@@ -139,7 +140,6 @@ enum TailingDisplayProfile: Equatable, Sendable {
     var panelSize: InstrumentFrameSize {
         switch self {
         case .zeehoAE5i: return InstrumentFrameSize(width: 1024, height: 600)
-        case .zeehoAE3: return InstrumentFrameSize(width: 1600, height: 770)
         default: return preferredSize
         }
     }

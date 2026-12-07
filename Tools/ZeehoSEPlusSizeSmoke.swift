@@ -87,6 +87,11 @@ struct ZeehoSEPlusSizeSmoke {
         }
         let ae5iReply = TailingProtocol.mediaConfiguration(size: ae5i.panelSize, h264: ae5i.isZeeho)
         precondition(Array(ae5iReply) == [2, 0, 0, 0, 0x00, 0x04, 0x58, 0x02])
+        let ae3 = TailingDisplayProfile.zeehoAE3
+        let ae3Size = InstrumentFrameSize(width: 1600, height: 770)
+        precondition(ae3.preferredSize == ae3Size && ae3.panelSize == ae3Size)
+        precondition(ae3.outputSize(for: ae3Size) == ae3Size)
+        precondition(ae3.outputSize(for: InstrumentFrameSize(width: 1601, height: 770)) == nil)
         let nonDefault = InstrumentFrameSize(width: 854, height: 480)
         let response = TailingProtocol.mediaConfiguration(size: nonDefault, h264: sePlus.isZeeho)
         precondition(Array(response) == [2, 0, 0, 0, 0x56, 0x03, 0xe0, 0x01])
