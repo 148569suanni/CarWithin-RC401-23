@@ -368,7 +368,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case zeehoAE6 = 51
         case wuyangNWG150 = 52
         case ufr150vvl = 53
-        case benelli552X2024 = 54, benelli552X2024Test2 = 55, benelli552X2025 = 56, benelli552X2026 = 57
+        case benelli552X2024 = 55, benelli552X2024Test2 = 56, benelli552X2025 = 57, benelli552X2026 = 58
         // Display order is independent of the persisted raw values above.
         static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
