@@ -56,6 +56,8 @@ code += '    func checkBrands() {\n' + brands + '''
         precondition(brands.filter { $0.0 == CWL("本田") }.map { $0.1 } ==
                      [[.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150]])
         precondition(brands.filter { $0.0 == CWL("豪爵") }.map { $0.1 } == [[.ufr150vvl]])
+        precondition(brands.filter { $0.0 == CWL("台铃") }.map { $0.1 } == [[.tailing, .tailingSeven]])
+        precondition(HeadUnitOutput.tailingSeven.title.hasSuffix(CWL("（实验）")))
         precondition(HeadUnitOutput.wuyangNWG150.title.hasSuffix(CWL("（实验）")))
         precondition(HeadUnitOutput.ufr150vvl.title.hasSuffix(CWL("（实验）")))
         precondition(brands.filter { $0.0 == CWL("张雪") }.map { $0.1 } == [[.zxmoto820r, .zxmoto25, .zxmoto26]])
@@ -68,7 +70,7 @@ code += '    func checkBrands() {\n' + brands + '''
             .kove450Rally, .kove800X, .shouqu, .zeehoAE4i, .koveInstrument, .zxmoto25, .zxmoto26, .ns150la,
             .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zeehoAE5i, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR,
             .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2,
-            .kove800XHard, .shouqu5, .shouqu62, .shouqu5JPEG, .zxmoto820r, .zeehoAE6, .wuyangNWG150, .ufr150vvl]
+            .kove800XHard, .shouqu5, .shouqu62, .shouqu5JPEG, .zxmoto820r, .zeehoAE6, .wuyangNWG150, .ufr150vvl, .tailingSeven]
         for (id, expected) in known.enumerated() {
             precondition(expected.rawValue == id)
             if expected == .koveInstrument {
@@ -147,7 +149,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: IDs 0...53, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, KOVE EY and Shouqu routes")
+    print("PASS settings: IDs 0...54, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, KOVE EY and Shouqu routes")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))

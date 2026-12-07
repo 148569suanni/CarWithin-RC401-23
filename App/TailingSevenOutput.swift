@@ -226,15 +226,17 @@ final class TailingSevenOutput {
         }
 
         private func control(_ socket: TailingSocket) throws {
-            let sendLock = NSLock()
             func send(_ type: UInt8, _ command: UInt8, payload: Data = Data()) throws {
-                try sendLock.withLock {
-                    try socket.write(TailingSevenOutput.controlFrame(type, command, payload: payload), timeout: 2)
-                }
+                try socket.write(TailingSevenOutput.controlFrame(type, command, payload: payload), timeout: 2)
+            }
+            func fixedText(_ value: String, bytes: Int) -> Data {
+                let text = Data(value.utf8.prefix(bytes - 1))
+                return text + Data(repeating: 0, count: bytes - text.count)
             }
             try send(0xee, 0xfd, payload: Data(#"{"msg_id":27,"func":"TUC","act":"GET"}"#.utf8))
             try send(1, 1)
             try send(1, 0x17, payload: Data([0, 0, 0, 2]))
+            try send(1, 0x0c, payload: fixedText("CarWithin", bytes: 256))
             let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
             timer.schedule(deadline: .now() + 2, repeating: 2)
             timer.setEventHandler {
@@ -250,7 +252,12 @@ final class TailingSevenOutput {
                 _ = try socket.readExactly(length + (type == 0xee && command == 0xfd ? 1 : 0), timeout: 2)
                 switch (type, command) {
                 case (2, 1): try send(2, 1)
-                case (1, 0x0e): try send(1, 0x0f, payload: Data([0, 0, 0, 7]))
+                case (1, 1) where length == 0:
+                    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+                    try send(1, 2, payload: fixedText("CarWithin " + version, bytes: 128) +
+                             Data(repeating: 0, count: 384))
+                case (1, 0x0e) where length == 0: try send(1, 0x0f, payload: Data([0, 0, 0, 7]))
+                case (1, 0x14) where length == 0: try send(1, 0x15, payload: Data([0, 0, 0, 2]))
                 default: break
                 }
             }
