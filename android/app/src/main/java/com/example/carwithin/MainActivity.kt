@@ -139,7 +139,7 @@ private val instrumentBrands = listOf(
     "升仕" to listOf(InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
     "钱江" to listOf(InstrumentModel.QJ_SRT550),
     "首驱" to listOf(InstrumentModel.SHOUQU_43, InstrumentModel.SHOUQU_FIVE, InstrumentModel.SHOUQU_FIVE_JPEG, InstrumentModel.SHOUQU_62),
-    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_450RR_HP),
+    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_450RR_HP),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
 )
 
@@ -180,6 +180,15 @@ class MainActivity : ComponentActivity() {
             projection?.state?.value?.model?.usesNamedAp == true) {
             projection?.connectInstrumentAp()
         }
+    }
+    private val thinkerRidePermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (ThinkerRideBle.hasPermissions(this, scan = true)) projection?.scanThinkerRide()
+        else android.widget.Toast.makeText(this, "请允许仪表蓝牙扫描权限", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun scanThinkerRide() {
+        val missing = ThinkerRideBle.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.scanThinkerRide() else thinkerRidePermissions.launch(missing.toTypedArray())
     }
     private var pendingVehicleScan = false
     private var restoreBatteryAfterPermission = false
@@ -1072,6 +1081,7 @@ class MainActivity : ComponentActivity() {
                 Setting(Icons.Outlined.Close, Red, "断开仪表", onClick = service::disconnect)
             }
         }
+        if (state.model.usesThinkerRide) ThinkerRideDashboard(service, state)
         Group("投屏") {
             Text(state.output, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             Rule()
@@ -1089,6 +1099,35 @@ class MainActivity : ComponentActivity() {
             OutputDisplayAreaDialog(state.model, service.displayArea(state.model), dismiss = { editingArea = false }) {
                 service.saveDisplayArea(state.model, it)
                 editingArea = false
+            }
+        }
+    }
+
+    @Composable
+    private fun ThinkerRideDashboard(service: ProjectionService, state: ProjectionState) {
+        val scan by service.thinkerRideScanner.state.collectAsState()
+        val selected = state.thinkerRideDevice
+        Group("仪表蓝牙") {
+            Text("先扫描并选择自己的仪表蓝牙。开始投屏后，请按仪表提示确认配对，并在连接过程中长按仪表向上键（UP）开启投屏。",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            Rule()
+            Setting(Icons.Outlined.CheckCircle, Blue, selected?.name ?: "未选择仪表蓝牙", selected?.address, chevron = false)
+            Rule()
+            Setting(Icons.Outlined.Search, Blue, "扫描仪表蓝牙", enabled = !state.outputRunning && !scan.scanning,
+                onClick = ::scanThinkerRide)
+            if (scan.scanning) {
+                Rule()
+                Setting(Icons.Outlined.Close, Red, "停止蓝牙扫描") { service.thinkerRideScanner.stop() }
+            }
+            if (scan.status.isNotEmpty() && (scan.scanning || scan.devices.isEmpty() || selected == null)) {
+                Text(scan.status, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            scan.devices.filter { it.address != selected?.address }.forEach { device ->
+                Rule()
+                Setting(Icons.Outlined.Share, Indigo, device.name, device.address, enabled = !state.outputRunning) {
+                    service.selectThinkerRideDevice(device)
+                }
             }
         }
     }
