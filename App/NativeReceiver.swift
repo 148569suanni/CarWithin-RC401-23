@@ -115,6 +115,7 @@ final class NativeReceiver {
     var onAirPlayReady: ((UUID) -> Void)?
     var onVideoOutputState: ((String) -> Void)?
     var onFailure: (() -> Void)?
+    var onInstrumentRecoveryExpired: ((ReconnectingInstrument) -> Void)?
 
     /// BMS updates are serialized with output startup; CoreGraphics images are
     /// immutable and reused by the instrument encoder until the next update.
@@ -202,7 +203,7 @@ final class NativeReceiver {
                         onLog: { [weak self] in self?.log($0) },
                         requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: "极核 6.2 寸解码恢复") },
                         onReconnected: { [weak self] address in self?.watchVideoAfterReconnect(.zeeho62, address: address, run: run) },
-                        onGiveUp: { [weak self] in self?.fail("极核 6.2 寸持续连接失败超过 3 分钟，已停止 CarPlay") })
+                        onGiveUp: { [weak self] in self?.expireInstrumentRecovery(.zeeho62, run: run) })
                 } else {
                     self.zeeho.start(localAddress: configuration.address,
                         targetAddress: configuration.zeehoAutomaticAddress ? "" : target,
@@ -233,12 +234,7 @@ final class NativeReceiver {
                              onState: { [weak self] in self?.onCfmotoState?($0) },
                              onLog: { [weak self] in self?.log($0) },
                              requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: "春风解码恢复") },
-                             onGiveUp: { [weak self] in
-                                 self?.queue.async { [weak self] in
-                                     guard let self, self.generation == run else { return }
-                                     self.fail("春风仪表持续连接失败超过 3 分钟，已停止 CarPlay")
-                                 }
-                             },
+                             onGiveUp: { [weak self] in self?.expireInstrumentRecovery(.cfmoto, run: run) },
                              onReconnected: { [weak self] address in self?.watchVideoAfterReconnect(.cfmoto, address: address, run: run) })
             }
             if let profile = configuration.motorcycleProfile {
@@ -441,6 +437,15 @@ final class NativeReceiver {
             } else { fail(CWL("无法创建监听器：{1}", [String(describing: error.localizedDescription)])) }
         } catch { fail(CWL("无法创建监听器：{1}", [String(describing: error)])) }
     }
+    private func expireInstrumentRecovery(_ instrument: ReconnectingInstrument, run: UUID) {
+        queue.async { [weak self] in
+            guard let self, self.generation == run else { return }
+            self.log("\(instrument.name)仪表持续连接失败超过 3 分钟，停止当前投屏")
+            self.stopOnQueue()
+            DispatchQueue.main.async { [weak self] in self?.onInstrumentRecoveryExpired?(instrument) }
+        }
+    }
+
     private func fail(_ message: String) {
         log(message); stopOnQueue()
         DispatchQueue.main.async { [weak self] in self?.onFailure?() }
