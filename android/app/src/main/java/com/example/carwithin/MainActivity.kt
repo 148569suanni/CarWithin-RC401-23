@@ -26,6 +26,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -139,7 +141,7 @@ private val instrumentBrands = listOf(
     "升仕" to listOf(InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
     "钱江" to listOf(InstrumentModel.QJ_SRT550),
     "首驱" to listOf(InstrumentModel.SHOUQU_43, InstrumentModel.SHOUQU_FIVE, InstrumentModel.SHOUQU_FIVE_JPEG, InstrumentModel.SHOUQU_62),
-    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_450RR_HP),
+    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_800X_HARD),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
 )
 
@@ -189,6 +191,39 @@ class MainActivity : ComponentActivity() {
     private fun scanThinkerRide() {
         val missing = ThinkerRideBle.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) projection?.scanThinkerRide() else thinkerRidePermissions.launch(missing.toTypedArray())
+    }
+    private var pendingEasyConnBleConnect: EasyConnBleLink.Device? = null
+    private var pendingEasyConnBleShowAll = false
+    private val easyConnBlePermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val connectTarget = pendingEasyConnBleConnect
+        val showAll = pendingEasyConnBleShowAll
+        pendingEasyConnBleConnect = null
+        pendingEasyConnBleShowAll = false
+        if (connectTarget != null) {
+            if (EasyConnBleLink.hasPermissions(this, scan = false)) projection?.connectEasyConnBle(connectTarget)
+            else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            if (EasyConnBleLink.hasPermissions(this, scan = true)) projection?.scanEasyConnBle(showAll)
+            else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun scanEasyConnBle(showAll: Boolean = false) {
+        val missing = EasyConnBleLink.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.scanEasyConnBle(showAll) else {
+            pendingEasyConnBleConnect = null
+            pendingEasyConnBleShowAll = showAll
+            easyConnBlePermissions.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun connectEasyConnBle(device: EasyConnBleLink.Device) {
+        val missing = EasyConnBleLink.permissions(scan = false).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.connectEasyConnBle(device) else {
+            pendingEasyConnBleConnect = device
+            pendingEasyConnBleShowAll = false
+            easyConnBlePermissions.launch(missing.toTypedArray())
+        }
     }
     private var pendingVehicleScan = false
     private var restoreBatteryAfterPermission = false
@@ -369,7 +404,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         BackHandler(page != Page.HOME) { back() }
-        if ((page == Page.FULLSCREEN || floatingPreview) && service != null) {
+        val preserveVirtualIme = (page == Page.FULLSCREEN || floatingPreview) && service != null
+        DisposableEffect(preserveVirtualIme) {
+            if (preserveVirtualIme) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            }
+            onDispose {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            }
+        }
+        if (preserveVirtualIme) {
             Box(Modifier.fillMaxSize().background(UiColor(0xFF030819))) {
                 Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(state.width.toFloat() / state.height)) {
                     AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView(it, service) })
@@ -559,6 +605,40 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         Text("本机 CarLife 请求的帧率。九号 5 寸投屏最高 30 FPS，其他仪表使用各自的预设。",
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Rule()
+                                        var resolutionExpanded by remember { mutableStateOf(false) }
+                                        Box {
+                                            val currentCanvas = service?.resolvedCanvasFor(state.resolutionMode, state.model)
+                                                ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
+                                            val resValue = when (state.resolutionMode) {
+                                                CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
+                                                    "${state.resolutionMode.title}（${currentCanvas.first}×${currentCanvas.second}）"
+                                                else -> state.resolutionMode.title
+                                            }
+                                            Setting(Icons.Outlined.Build, Blue, "画布分辨率", resValue,
+                                                enabled = idle && state.model != InstrumentModel.BROWSER, selector = true) { resolutionExpanded = true }
+                                            DropdownMenu(resolutionExpanded, { resolutionExpanded = false }) {
+                                                CarLifeResolutionMode.entries.forEach { mode ->
+                                                    val size = service?.resolvedCanvasFor(mode, state.model)
+                                                    val label = when (mode) {
+                                                        CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                        CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
+                                                            if (size != null) "${mode.title} · ${size.first}×${size.second}（${mode.note}）"
+                                                            else "${mode.title}（${mode.note}）"
+                                                        else -> "${mode.title}（${mode.note}）"
+                                                    }
+                                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                        service?.selectResolutionMode(mode)
+                                                        resolutionExpanded = false
+                                                    })
+                                                }
+                                            }
+                                        }
+                                        Text("默认按当前车机/仪表的屏幕比例自动放大到高清画布（如凯越 640×352 → 1920×1056），既适配多种仪表无黑边，又能让虚拟屏内输入法完整显示。",
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1038,7 +1118,7 @@ class MainActivity : ComponentActivity() {
             Setting(Icons.Outlined.Build, Gray, "显示区域", enabled = !state.outputRunning) { editingArea = true }
             Rule()
             Setting(Icons.Outlined.CheckCircle, Blue, state.connection)
-            if (!state.connected && !state.connecting) {
+            if (!state.connected && !state.connecting && !state.model.usesEasyConnBle) {
                 Rule()
                 Setting(Icons.Outlined.Search, Blue, "扫描仪表", onClick = ::scan)
                 Rule()
@@ -1082,6 +1162,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (state.model.usesThinkerRide) ThinkerRideDashboard(service, state)
+        if (state.model.usesEasyConnBle) EasyConnBleDashboard(service, state)
         Group("投屏") {
             Text(state.output, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             Rule()
@@ -1127,6 +1208,50 @@ class MainActivity : ComponentActivity() {
                 Rule()
                 Setting(Icons.Outlined.Share, Indigo, device.name, device.address, enabled = !state.outputRunning) {
                     service.selectThinkerRideDevice(device)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun EasyConnBleDashboard(service: ProjectionService, state: ProjectionState) {
+        val scan by service.easyConnBleScanner.state.collectAsState()
+        val remembered = state.easyConnBleDevice
+        Group("亿连蓝牙配网") {
+            Text("请关闭手机个人热点、保持 Wi-Fi 与蓝牙开启，并在仪表进入「连接设置 → WIFI连接」二维码页面。点击仪表蓝牙（如 KY055D46）后会自动完成配网并建网。",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            if (remembered != null) {
+                Rule()
+                Setting(Icons.Outlined.CheckCircle, Blue,
+                    if (state.connected) "已连接 ${remembered.name}" else "重连 ${remembered.name}",
+                    remembered.address,
+                    enabled = !state.connected && !state.connecting,
+                    chevron = !state.connected && !state.connecting) {
+                    connectEasyConnBle(remembered)
+                }
+            }
+            if (!state.connected && !state.connecting) {
+                Rule()
+                Setting(Icons.Outlined.Search, Blue, "扫描亿连仪表蓝牙", enabled = !scan.scanning) {
+                    scanEasyConnBle(state.showAllP2pDevices)
+                }
+                Rule()
+                Setting(Icons.Outlined.Settings, Gray, "显示全部附近蓝牙设备", trailing = {
+                    Switch(state.showAllP2pDevices, onCheckedChange = service::setShowAllP2pDevices)
+                })
+                if (scan.scanning) {
+                    Rule()
+                    Setting(Icons.Outlined.Close, Red, "停止蓝牙扫描") { service.easyConnBleScanner.stop() }
+                }
+                if (scan.status.isNotEmpty()) {
+                    Text(scan.status, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                scan.devices.forEach { device ->
+                    Rule()
+                    Setting(Icons.Outlined.Share, Indigo, device.name, device.address) {
+                        connectEasyConnBle(device)
+                    }
                 }
             }
         }
