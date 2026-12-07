@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
     private var floatingPreview by mutableStateOf(false)
     private val navigationPreferences by lazy { getSharedPreferences("android_navigation", MODE_PRIVATE) }
     private var fullAmapEnabled by mutableStateOf(false)
-    private var fullMapPending by mutableStateOf(false)
+    private var unrestricted by mutableStateOf(true)
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
@@ -243,6 +243,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        unrestricted = isUnrestricted()
         installedHosts = LocalCarLifeHost.installed(this)
     }
 
@@ -282,12 +283,12 @@ class MainActivity : ComponentActivity() {
         val service = projection
         val state = service?.state?.collectAsState()?.value ?: ProjectionState()
         val pageState = rememberSaveableStateHolder()
-        LaunchedEffect(resumed, state.pictureReady, fullMapPending) {
-            if (resumed && state.pictureReady && fullMapPending && service != null) {
-                // Car+ can still bring its default navigation to the front after the first video frame.
+        LaunchedEffect(resumed, state.pictureReady, state.fullAmapPending) {
+            if (resumed && state.pictureReady && state.fullAmapPending && service != null) {
+                // The car host can still bring its default navigation to the front after the first video frame.
                 delay(2_500)
+                service.setFullAmapPending(false)
                 openFullAmap(service, state.width, state.height)
-                fullMapPending = false
             }
         }
         val idle = service != null && !state.carLifeRunning && !state.outputRunning && !state.connecting
@@ -563,11 +564,15 @@ class MainActivity : ComponentActivity() {
                                             Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "高德完整地图", trailing = {
                                                 Switch(fullAmapEnabled, onCheckedChange = { enabled ->
                                                     fullAmapEnabled = enabled
-                                                    if (!enabled) fullMapPending = false
+                                                    if (!enabled) projection?.setFullAmapPending(false)
                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
                                                 })
                                             })
-                                            Text("适用于 OPPO Car+。启动后打开手机版高德，点左栏图标可返回当前导航。",
+                                            Rule()
+                                            Setting(Icons.Outlined.CheckCircle, if (unrestricted) Green else Orange, "锁屏继续投屏",
+                                                if (unrestricted) "已允许" else "去设置", external = !unrestricted) { openAppDetails() }
+                                            Text("适用于 OPPO Car+ 与小米 CarWith。启动后在车机画面打开手机版高德；Car+ 点左栏图标可返回当前导航。" +
+                                                "小米手机需把本应用「省电策略」设为「无限制」，否则锁屏几秒后系统会冻结本应用，画面停止。",
                                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -827,7 +832,8 @@ class MainActivity : ComponentActivity() {
                         else {
                             val host = selectedHost
                             if (service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
-                                fullMapPending = fullAmapEnabled
+                                service.setFullAmapPending(fullAmapEnabled)
+                                if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
                                 if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
                                 else host.launch(this@MainActivity, service::record)
                             }
@@ -840,6 +846,20 @@ class MainActivity : ComponentActivity() {
                         else Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.carLifeRunning) "停止 CarLife" else "启动本机 CarLife", textAlign = TextAlign.Center)
+                }
+                if (fullAmapEnabled && state.carLifeRunning) {
+                    // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
+                    FilledTonalButton(
+                        onClick = { lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) } },
+                        enabled = state.pictureReady,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(15.dp),
+                    ) { Text("在车机画面打开高德完整地图") }
+                    if (!unrestricted) {
+                        TextButton(onClick = ::openAppDetails, modifier = Modifier.fillMaxWidth()) {
+                            Text("锁屏会断流 · 把省电策略设为「无限制」", color = Orange)
+                        }
+                    }
                 }
             }
         }
@@ -1163,7 +1183,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun previewView(context: Context, service: ProjectionService) = PreviewView(context, service, { fullAmapEnabled }) {
-        if (!fullMapPending) {
+        if (!service.state.value.fullAmapPending) {
             val state = service.state.value
             lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) }
         }
@@ -1184,8 +1204,10 @@ class MainActivity : ComponentActivity() {
         val tasks = getSystemService(ActivityManager::class.java)
         repeat(8) {
             if (!fullAmapEnabled || !service.state.value.pictureReady) return
+            // OPPO Car+ names its display Mirage_car_display. Xiaomi CarWith uses com.miui.carlink for the
+            // CarLife picture and com.xiaomi.ucar.minimap for a smaller card, which the size check excludes.
             val target = displays.displays.singleOrNull {
-                it.name == "Mirage_car_display" && it.mode.physicalWidth == width && it.mode.physicalHeight == height
+                it.name in CAR_DISPLAYS && it.mode.physicalWidth == width && it.mode.physicalHeight == height
             }
             if (target != null) {
                 val id = target.displayId
@@ -1194,15 +1216,26 @@ class MainActivity : ComponentActivity() {
                     startActivity(amap, ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle())
                 }.isSuccess
                 service.record(when {
-                    !opened -> "系统暂未允许在 Car+ 显示屏打开高德手机版"
-                    resumeExisting -> "Car+ 左栏已打开高德手机版"
-                    else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车"
+                    !opened -> "系统暂未允许在车机显示屏打开高德手机版"
+                    resumeExisting -> "已在车机画面打开高德手机版"
+                    else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车，或摩托车"
                 })
                 return
             }
             delay(250)
         }
-        service.record("未识别到与 CarLife 画面匹配的 Car+ 显示屏")
+        service.record("未识别到与 CarLife 画面匹配的车机显示屏")
+    }
+
+    /** HyperOS freezes apps a few seconds after screen off unless their battery policy is unrestricted. */
+    private fun isUnrestricted() =
+        getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun openAppDetails() {
+        runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null)))
+        }
     }
 
     override fun onDestroy() {
@@ -1216,6 +1249,7 @@ class MainActivity : ComponentActivity() {
 
 private val Blue = UiColor(0xFF317BE6)
 private val Indigo = UiColor(0xFF584CE2)
+private val CAR_DISPLAYS = setOf("Mirage_car_display", "com.miui.carlink")
 private val Orange = UiColor(0xFFB9500D)
 private val Red = UiColor(0xFFBA3650)
 private val Purple = UiColor(0xFF9E33B7)
