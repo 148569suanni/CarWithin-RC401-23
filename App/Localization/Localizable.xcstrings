@@ -1393,6 +1393,40 @@
         }
       }
     },
+    "记录每个蓝牙数据帧": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log each Bluetooth frame"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记录每个蓝牙数据帧"
+          }
+        }
+      }
+    },
+    "连接状态和错误始终会记录。排查蓝牙问题时可开启逐帧日志。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection events and errors are always logged. Turn on frame logging to troubleshoot Bluetooth."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接状态和错误始终会记录。排查蓝牙问题时可开启逐帧日志。"
+          }
+        }
+      }
+    },
     "九号蓝牙诊断日志": {
       "extractionState": "manual",
       "localizations": {
