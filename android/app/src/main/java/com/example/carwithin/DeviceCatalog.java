@@ -13,6 +13,12 @@ public final class DeviceCatalog {
     public static boolean zeehoCandidate(String name) {
         return name!=null && name.matches("ZEEHO-[A-Fa-f0-9]{6}");
     }
+    static boolean matchesZeehoHuName(String selectedName, String huName) {
+        // The selected group's owner is already verified by P2pController.
+        if (!zeehoCandidate(selectedName) || huName == null) return false;
+        return selectedName.equals(huName) || huName.matches("CFDL[0-9]{2}-[A-Fa-f0-9]{4}");
+    }
+
     public static boolean shouquCandidate(String name) {
         return name != null && name.matches("(?i)(?:DIRECT-)?WJMT_.+");
     }
