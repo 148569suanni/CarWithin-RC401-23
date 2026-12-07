@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文**
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
 
 CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可以直接在 iPhone 上用导航、音乐等 CarPlay 应用，也可以把画面送到同一局域网的车机浏览器、平板、电脑或另一台手机。浏览器接收支持触控回传。
 
@@ -14,9 +14,9 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 
 ### iPhone / iPad
 
-[下载 iOS 1.0.10（构建 22）](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10)
+[下载 iOS 1.0.11（构建 23）](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
 
-- 在发布页的 Assets 下载 `CarWithin-1.0.10-unsigned.ipa`，用你原来的侧载工具签名并安装。覆盖更新时，请沿用原来的 Bundle ID 和兼容的签名配置。
+- 在发布页的 Assets 下载 `CarWithin-1.0.11-unsigned.ipa`，用你原来的侧载工具签名并安装。覆盖更新时，请沿用原来的 Bundle ID 和兼容的签名配置。
 - 最低安装要求为 iOS/iPadOS 16.0（arm64）。iOS 16.x 上的本机 CarPlay、声音和后台行为尚未全面实测。CarWithin 使用 iOS 私有接口，系统更新后可能需要重新验证兼容性。
 
 ### Android
@@ -25,6 +25,15 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 
 - 最低支持 Android 8.0。同机 CarLife 需要兼容的车联组件。
 - 已安装公开版的用户可在「设置 → 关于 → 检查更新」升级。
+
+## 1.0.11 更新
+
+- 新增台铃 7 寸与升仕 150D 实验档，以及极核 AE3／AE3i 5 寸实验档。
+- 修正极核 AE5i Pro 和贝纳利 552X 24 款通用档的初始画布。
+- 改善九号 5／7 寸回连、首驱断线处理，以及春风和极核 6.2 寸回连超时后的自动启动。
+- 新安装默认关闭灵动岛与实时活动，已保存的设置继续生效。
+
+开发者可查看 [源码构建与 MFi 身份](SOURCE-BUILD.md#ios)。
 
 ## 1.0.10 更新
 
@@ -264,10 +273,10 @@ CarWithin 基于 tds-car-kit，完整组合程序按 AGPL-3.0-only 分发。原�
 
 CarWithin 最初是我出于兴趣做的小工具。感谢大家分享自己的使用体验，帮我发现了不少设备兼容和投屏问题。如果它对你有帮助，欢迎请我喝杯咖啡，支持后续的开发、测试和维护。
 
-| 支付宝收款码 | 微信赞赏码 |
-| :---: | :---: |
-| <img src="docs/support/alipay.png" alt="支付宝收款码" width="156"> | <img src="docs/support/wechat.png" alt="微信赞赏码" width="156"> |
-| [打开支付宝链接](https://qr.alipay.com/fkx16608y1puemmltuocze0) | [查看微信赞赏码大图](docs/support/wechat.png) |
+| 支付宝收款码 | 微信赞赏码 | 抖音关注码 |
+| :---: | :---: | :---: |
+| <img src="docs/support/alipay.png" alt="支付宝收款码" width="200"> | <img src="docs/support/wechat.png" alt="微信赞赏码" width="200"> | <img src="docs/support/douyin.png" alt="抖音关注码" width="200"> |
+| [打开支付宝链接](https://qr.alipay.com/fkx16608y1puemmltuocze0) | [查看微信赞赏码大图](docs/support/wechat.png) | [关注作者（抖音）](https://v.douyin.com/x64M2NbYj0A/) |
 
 赞赏完全自愿，下载、使用和更新照常。点个 Star、分享项目或反馈问题，也都是支持。
 
