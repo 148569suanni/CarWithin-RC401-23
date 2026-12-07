@@ -29,15 +29,15 @@ internal val carLifeFrameRates = listOf(20, 30, 60)
 private const val DEFAULT_CARLIFE_FPS = 60
 
 internal enum class CarLifeResolutionMode(val title: String, val note: String) {
-    INSTRUMENT_PROPORTIONAL("车机等比高清", "按当前仪表比例放大，适配多种设备"),
+    SD_480("848×480", "默认·小屏大字"),
+    INSTRUMENT_PROPORTIONAL("车机等比高清", "按当前仪表比例放大，输入法完整"),
     PHONE_PROPORTIONAL("手机等比横屏", "按手机屏幕比例自动适配"),
     HD_1080("1920×1080", "16:9 1080p"),
     HD_900("1600×900", "16:9 超清"),
     HD_720("1280×720", "16:9 偏大字"),
-    SD_480("848×480", "小屏·超大字"),
 }
 
-private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL
+private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.SD_480
 
 internal fun proportionalCanvasSize(
     sourceWidth: Int,
@@ -105,8 +105,8 @@ internal data class ProjectionState(
     val testPattern: Boolean = false,
     val fps: Int = DEFAULT_CARLIFE_FPS,
     val resolutionMode: CarLifeResolutionMode = DEFAULT_CARLIFE_RESOLUTION_MODE,
-    val resolvedCanvasWidth: Int = 1920,
-    val resolvedCanvasHeight: Int = 1056,
+    val resolvedCanvasWidth: Int = InstrumentOutput.WIDTH,
+    val resolvedCanvasHeight: Int = InstrumentOutput.HEIGHT,
     val model: InstrumentModel = InstrumentModel.BROWSER,
     val logs: List<String> = emptyList(),
     val browserUrl: String? = null,

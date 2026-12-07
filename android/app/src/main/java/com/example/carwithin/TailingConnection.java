@@ -100,11 +100,7 @@ final class TailingConnection implements AutoCloseable {
         }
     }
     private Socket outbound(int port)throws IOException {
-        Socket s=track(new Socket());
-        if(route.network()!=null) {
-            try { route.network().bindSocket(s); }
-            catch(SocketException ignored) { }
-        }
+        Socket s=track(new Socket());if(route.network()!=null)route.network().bindSocket(s);
         s.bind(new InetSocketAddress(route.local(),0));s.connect(new InetSocketAddress(route.remote(),port),3000);s.setSoTimeout(3000);return s;
     }
     private void accept(ServerSocket server,int port) {
@@ -354,7 +350,7 @@ final class TailingConnection implements AutoCloseable {
                     Cipher rsa=Cipher.getInstance("RSA/ECB/PKCS1Padding");
                     rsa.init(Cipher.ENCRYPT_MODE,keys.getPrivate());
                     boolean easyRideLike = profile.hondaTft() || profile.easyConnBle();
-                    response=new JSONObject().put("pxcVersion","1.0.2").put("phoneUUID",phoneId)
+                    JSONObject replyObj=new JSONObject().put("pxcVersion","1.0.2").put("phoneUUID",phoneId)
                         .put("phoneBrand",Build.BRAND).put("phoneModel",Build.MODEL).put("phoneOs","Android")
                         .put("phoneOsVersion",Build.VERSION.RELEASE).put("package",profile.pxcPackage(context.getPackageName()))
                         .put("versionCode",easyRideLike?100:BuildConfig.VERSION_CODE).put("token",0)
@@ -362,8 +358,9 @@ final class TailingConnection implements AutoCloseable {
                         .put("encryptedHUID",Base64.encodeToString(rsa.doFinal(identity.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP))
                         .put("bluetoothName","CarWithin").put("supportH264IFrame",true)
                         .put("supportFunction",easyRideLike?info.optInt("supportFunction"):0)
-                        .put("supportFunctionEx",0)
-                        .put("appVersionFingerPrint",easyRideLike?"1.0.0":"carwithin").toString();
+                        .put("appVersionFingerPrint",easyRideLike?"1.0.0":"carwithin");
+                    if (profile.easyConnBle()) replyObj.put("supportFunctionEx",0);
+                    response=replyObj.toString();
                     sendControl(socket,command+1,request.id(),response);
                     instrumentIdentity=identity;
                     identified.countDown();

@@ -404,7 +404,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         BackHandler(page != Page.HOME) { back() }
-        val preserveVirtualIme = (page == Page.FULLSCREEN || floatingPreview) && service != null
+        val inFullscreen = (page == Page.FULLSCREEN || floatingPreview) && service != null
+        val preserveVirtualIme = inFullscreen && (fullAmapEnabled || state.resolutionMode != CarLifeResolutionMode.SD_480)
         DisposableEffect(preserveVirtualIme) {
             if (preserveVirtualIme) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -415,7 +416,7 @@ class MainActivity : ComponentActivity() {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             }
         }
-        if (preserveVirtualIme) {
+        if (inFullscreen) {
             Box(Modifier.fillMaxSize().background(UiColor(0xFF030819))) {
                 Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(state.width.toFloat() / state.height)) {
                     AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView(it, service) })
@@ -638,7 +639,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         }
-                                        Text("默认按当前车机/仪表的屏幕比例自动放大到高清画布（如凯越 640×352 → 1920×1056），既适配多种仪表无黑边，又能让虚拟屏内输入法完整显示。",
+                                        Text("默认保持 848×480（与原版一致）。使用高德完整地图搜索打字时，可切「车机等比高清」（如凯越 640×352 → 1920×1056），既适配多种仪表无黑边，又能完整显示虚拟屏输入法。",
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
