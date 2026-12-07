@@ -405,7 +405,7 @@ class MainActivity : ComponentActivity() {
         }
         BackHandler(page != Page.HOME) { back() }
         val inFullscreen = (page == Page.FULLSCREEN || floatingPreview) && service != null
-        val preserveVirtualIme = inFullscreen && (fullAmapEnabled || state.resolutionMode != CarLifeResolutionMode.SD_480)
+        val preserveVirtualIme = inFullscreen && fullAmapEnabled
         DisposableEffect(preserveVirtualIme) {
             if (preserveVirtualIme) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -610,40 +610,6 @@ class MainActivity : ComponentActivity() {
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Rule()
-                                        var resolutionExpanded by remember { mutableStateOf(false) }
-                                        Box {
-                                            val currentCanvas = service?.resolvedCanvasFor(state.resolutionMode, state.model)
-                                                ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
-                                            val resValue = when (state.resolutionMode) {
-                                                CarLifeResolutionMode.PHONE_PROPORTIONAL,
-                                                CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
-                                                    "${state.resolutionMode.title}（${currentCanvas.first}×${currentCanvas.second}）"
-                                                else -> state.resolutionMode.title
-                                            }
-                                            Setting(Icons.Outlined.Build, Blue, "画布分辨率", resValue,
-                                                enabled = idle && state.model != InstrumentModel.BROWSER, selector = true) { resolutionExpanded = true }
-                                            DropdownMenu(resolutionExpanded, { resolutionExpanded = false }) {
-                                                CarLifeResolutionMode.entries.forEach { mode ->
-                                                    val size = service?.resolvedCanvasFor(mode, state.model)
-                                                    val label = when (mode) {
-                                                        CarLifeResolutionMode.PHONE_PROPORTIONAL,
-                                                        CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
-                                                            if (size != null) "${mode.title} · ${size.first}×${size.second}（${mode.note}）"
-                                                            else "${mode.title}（${mode.note}）"
-                                                        else -> "${mode.title}（${mode.note}）"
-                                                    }
-                                                    DropdownMenuItem(text = { Text(label) }, onClick = {
-                                                        service?.selectResolutionMode(mode)
-                                                        resolutionExpanded = false
-                                                    })
-                                                }
-                                            }
-                                        }
-                                        Text("默认保持 848×480（与原版一致）。使用高德完整地图搜索打字时，可切「车机等比高清」（如凯越 640×352 → 1920×1056），既适配多种仪表无黑边，又能完整显示虚拟屏输入法。",
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Rule()
                                         Setting(Icons.Outlined.PlayArrow, Orange, "声音",
                                             if (state.model == InstrumentModel.BROWSER && state.browserSound) "Wi-Fi 伴音" else "手机输出") { page = Page.SOUND }
                                         Rule()
@@ -658,6 +624,38 @@ class MainActivity : ComponentActivity() {
                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
                                                 })
                                             })
+                                            if (fullAmapEnabled && state.model != InstrumentModel.BROWSER) {
+                                                Rule()
+                                                var resolutionExpanded by remember { mutableStateOf(false) }
+                                                Box {
+                                                    val currentCanvas = service?.resolvedCanvasFor(state.resolutionMode, state.model)
+                                                        ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
+                                                    val resValue = when (state.resolutionMode) {
+                                                        CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                        CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
+                                                            "${state.resolutionMode.title}（${currentCanvas.first}×${currentCanvas.second}）"
+                                                        else -> state.resolutionMode.title
+                                                    }
+                                                    Setting(Icons.Outlined.Build, Blue, "画布分辨率", resValue,
+                                                        enabled = idle, selector = true) { resolutionExpanded = true }
+                                                    DropdownMenu(resolutionExpanded, { resolutionExpanded = false }) {
+                                                        CarLifeResolutionMode.entries.forEach { mode ->
+                                                            val size = service?.resolvedCanvasFor(mode, state.model)
+                                                            val label = when (mode) {
+                                                                CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                                CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
+                                                                    if (size != null) "${mode.title} · ${size.first}×${size.second}（${mode.note}）"
+                                                                    else "${mode.title}（${mode.note}）"
+                                                                else -> "${mode.title}（${mode.note}）"
+                                                            }
+                                                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                                service?.selectResolutionMode(mode)
+                                                                resolutionExpanded = false
+                                                            })
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             Rule()
                                             Setting(Icons.Outlined.CheckCircle, if (unrestricted) Green else Orange, "锁屏继续投屏",
                                                 if (unrestricted) "已允许" else "去设置", external = !unrestricted) { openAppDetails() }

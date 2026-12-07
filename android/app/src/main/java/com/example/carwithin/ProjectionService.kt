@@ -29,15 +29,15 @@ internal val carLifeFrameRates = listOf(20, 30, 60)
 private const val DEFAULT_CARLIFE_FPS = 60
 
 internal enum class CarLifeResolutionMode(val title: String, val note: String) {
-    SD_480("848×480", "默认·小屏大字"),
-    INSTRUMENT_PROPORTIONAL("车机等比高清", "按当前仪表比例放大，输入法完整"),
+    INSTRUMENT_PROPORTIONAL("车机等比高清", "默认·按当前仪表比例放大"),
     PHONE_PROPORTIONAL("手机等比横屏", "按手机屏幕比例自动适配"),
     HD_1080("1920×1080", "16:9 1080p"),
     HD_900("1600×900", "16:9 超清"),
     HD_720("1280×720", "16:9 偏大字"),
+    SD_480("848×480", "原版小屏大字"),
 }
 
-private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.SD_480
+private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL
 
 internal fun proportionalCanvasSize(
     sourceWidth: Int,
@@ -599,7 +599,13 @@ class ProjectionService : Service() {
                 browserCanvasSize(width, height)
             }
         } else null
-        val (preferredWidth, preferredHeight) = resolvedCanvasFor(state.value.resolutionMode)
+        val fullAmap = Build.VERSION.SDK_INT >= 29 &&
+            getSharedPreferences("android_navigation", MODE_PRIVATE).getBoolean("full_amap", false)
+        val (preferredWidth, preferredHeight) = if (fullAmap) {
+            resolvedCanvasFor(state.value.resolutionMode)
+        } else {
+            InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
+        }
         val session = CarLifeSession(state.value.fps, browserSize?.first ?: preferredWidth,
             browserSize?.second ?: preferredHeight,
             state.value.model == InstrumentModel.BROWSER && state.value.browserSound, host, retryStarterRestart)
