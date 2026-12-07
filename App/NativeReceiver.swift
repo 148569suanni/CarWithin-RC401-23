@@ -90,6 +90,7 @@ final class NativeReceiver {
     private let eylink = EylinkOutput()
     var onEylinkState: ((String) -> Void)?
     private let tailing = TailingOutput()
+    private let tailingSeven = TailingSevenOutput()
     var onTailingState: ((String) -> Void)?
     private let zxmoto = ZxMotoOutput()
     var onZxMotoState: ((String) -> Void)?
@@ -303,6 +304,12 @@ final class NativeReceiver {
                         DispatchQueue.main.async { requestNinebotNavigation?() }
                     },
                     onTransportRecovered: { [weak self] address in self?.watchVideoAfterReconnect(.ninebot, address: address, run: run) })
+            }
+            if let target = configuration.tailingSevenAddress {
+                self.tailingSeven.start(local: configuration.address, instrument: target, state: { [weak self] message in
+                    DispatchQueue.main.async { [weak self] in self?.onTailingState?(message) }
+                }, log: { [weak self] in self?.log($0) },
+                requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: "台铃 7 寸视频连接") })
             }
             if let target = configuration.tailingAddress {
                 self.tailing.onLog = { [weak self] in self?.log($0) }
@@ -609,6 +616,7 @@ final class NativeReceiver {
         cfmoto62.stop()
         eylink.stop()
         tailing.stop()
+        tailingSeven.stop()
         zxmoto.stop()
         carLink.stop()
         #if DEBUG
@@ -799,6 +807,7 @@ final class NativeReceiver {
                         self.eylink.append(data, codec: codec, keyframe: keyframe)
                     }
                     if configuration.tailingAddress != nil { self.tailing.append(data, codec: codec) }
+                    if configuration.tailingSevenAddress != nil { self.tailingSeven.append(data, codec: codec) }
                     if configuration.zxmotoAddress != nil { self.zxmoto.append(data, codec: codec, keyframe: keyframe) }
                     if configuration.carLifeEnabled { self.carLife.append(data, codec: codec) }
                     if configuration.carLinkRelayAddress != nil { self.carLink.append(data, codec: codec) }

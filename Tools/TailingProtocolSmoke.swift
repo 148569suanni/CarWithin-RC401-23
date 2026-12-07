@@ -254,6 +254,7 @@ struct TailingTests {
         #if TAILING_MEDIA_SMOKE
         try tailingJPEGSizeSmoke()
         try tailingMediaSmoke()
+        try tailingSevenMediaSmoke()
         #endif
         try dimensions()
         try pxcAutoStartProbeSmoke()

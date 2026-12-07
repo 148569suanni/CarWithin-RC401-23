@@ -318,8 +318,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
     private let tailingCard = UIStackView()
+    private let tailingCardTitle = UILabel()
+    private var tailingCardHelp: UILabel?
     private let tailingCardStatus = UILabel()
     private let tailingAddressField = UITextField()
+    private let tailingSevenAddressField = UITextField()
     private let tailingStatus = StatusLabel()
     private func updateTailingStatus(_ message: String) {
         tailingStatus.text = message; tailingCardStatus.text = message
@@ -368,11 +371,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case zeehoAE6 = 51
         case wuyangNWG150 = 52
         case ufr150vvl = 53
+        case tailingSeven = 54
         case benelli552X2024 = 55, benelli552X2024Test2 = 56, benelli552X2025 = 57, benelli552X2026 = 58
         case zeehoAE3 = 59
         case zontes150D = 60
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
+        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -391,6 +395,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .ninebot: return CWL("九号 5 寸")
             case .ninebotSeven: return CWL("九号 7 寸")
             case .tailing: return CWL("台铃 4.3 寸")
+            case .tailingSeven: return CWL("台铃 7 寸") + CWL("（实验）")
             case .zxmoto25: return CWL("张雪 500RR（25）") + CWL("（实验）")
             case .zxmoto26: return CWL("张雪 500RR（26）") + CWL("（实验）")
             case .zeehoAE4i: return CWL("极核 AE4i Pro+ 6.2 寸")
@@ -474,7 +479,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         var cfmoto: Bool { self == .cfmoto5 || self == .cfmoto62 }
         var eylink: Bool { self == .zxmoto820r }
-        var usesInstrumentWiFi: Bool { motorcycleProfile != nil || cfmoto || eylink || self == .tailing || isZXMoto || zeehoProfile != nil || ninebotMode != nil }
+        var isTailing: Bool { self == .tailing || self == .tailingSeven }
+        var usesInstrumentWiFi: Bool { motorcycleProfile != nil || cfmoto || eylink || isTailing || isZXMoto || zeehoProfile != nil || ninebotMode != nil }
     }
     private var airPlayStreamID: UUID?
     private var airPlayStreamURL: URL?
@@ -950,9 +956,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         ninebotQuickRePairButton.isHidden = true
         ninebotVehicleStatus.isHidden = true
         stack.addArrangedSubview(ninebotCard)
-        configureConnectionCard(tailingCard, title: CWL("台铃 4.3 寸连接"), symbol: "scooter", color: .systemOrange,
+        tailingCardHelp = configureConnectionCard(tailingCard, title: CWL("台铃 4.3 寸连接"), symbol: "scooter", color: .systemOrange,
             instructions: CWL("iPhone 加入仪表的 Wi-Fi，打开仪表投屏，再启动本机 CarPlay。画面在仪表上显示，操作在 iPhone 上完成。"),
-            status: tailingCardStatus)
+            status: tailingCardStatus, cardTitle: tailingCardTitle)
         let tailingSettings = UIButton(type: .system)
         tailingSettings.configuration = .tinted()
         tailingSettings.configuration?.title = CWL("连接设置")
@@ -1162,7 +1168,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             self.updateNinebotStatus(message)
         }
         receiver.onTailingState = { [weak self] message in
-            guard let self, self.running, self.outputMode == .tailing else { return }
+            guard let self, self.running, self.outputMode.isTailing else { return }
             self.updateTailingStatus(message)
         }
         receiver.onZxMotoState = { [weak self] message in
@@ -1403,6 +1409,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             // CarPlay advertises at least 30 FPS. NinebotOutput limits the instrument independently.
             return DisplayPlan(width: dimensions.0, height: dimensions.1, fps: 30, codec: .h264, iconWidthMM: icon)
         }
+        if outputMode == .tailingSeven {
+            let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
+            return DisplayPlan(width: TailingSevenOutput.width, height: TailingSevenOutput.height,
+                               fps: 30, codec: .h264, iconWidthMM: icon)
+        }
         if outputMode == .tailing {
             // CarPlay requires at least 320 per side; render 2× the instrument then downsample.
             let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
@@ -1594,13 +1605,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     @discardableResult
     private func configureConnectionCard(_ card: UIStackView, title: String, symbol: String, color: UIColor,
-                                         instructions: String, status: UILabel) -> UILabel {
+                                         instructions: String, status: UILabel, cardTitle: UILabel? = nil) -> UILabel {
         configureOutputCard(card)
         let icon = UIImageView(image: UIImage(systemName: symbol))
         icon.tintColor = color
         icon.contentMode = .scaleAspectFit
         icon.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        let titleLabel = UILabel()
+        let titleLabel = cardTitle ?? UILabel()
         titleLabel.text = title
         titleLabel.font = .preferredFont(forTextStyle: .headline)
         titleLabel.adjustsFontForContentSizeCategory = true
@@ -1659,8 +1670,16 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if !running {
             updateEylinkStatus("等待启动 CarPlay · 仪表 IP：\(eylinkAddressField.text?.isEmpty == false ? eylinkAddressField.text! : "192.168.43.1")")
         }
-        tailingCard.isHidden = !showsLocalOutput || outputMode != .tailing
-        if !running { updateTailingStatus(CWL("等待启动 CarPlay · 仪表 IP：{1}", [String(describing: tailingAddressField.text ?? "192.168.1.1")])) }
+        tailingCard.isHidden = !showsLocalOutput || !outputMode.isTailing
+        if outputMode == .tailingSeven {
+            tailingCardTitle.text = outputMode.title
+            tailingCardHelp?.text = CWL("iPhone 加入仪表 Wi-Fi，启动 CarPlay，再从仪表手动进入投屏页面。")
+            if !running { updateTailingStatus(CWL("等待启动 CarPlay")) }
+        } else {
+            tailingCardTitle.text = CWL("台铃 4.3 寸连接")
+            tailingCardHelp?.text = CWL("iPhone 加入仪表的 Wi-Fi，打开仪表投屏，再启动本机 CarPlay。画面在仪表上显示，操作在 iPhone 上完成。")
+            if !running { updateTailingStatus(CWL("等待启动 CarPlay · 仪表 IP：{1}", [tailingAddressField.text ?? "192.168.1.1"])) }
+        }
         carLifeCard.isHidden = !showsLocalOutput || outputMode != .carLife
         airPlayCard.isHidden = !showsLocalOutput || outputMode != .airPlay
         browserCard.isHidden = outputMode != .browser || !videoOutputSwitch.isOn
@@ -1757,6 +1776,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
                 model: UIDevice.current.model, systemVersion: UIDevice.current.systemVersion,
                 width: Int(screen.bounds.width * screen.scale), height: Int(screen.bounds.height * screen.scale), rotation: rotation)
+        }
+        if outputMode == .tailingSeven {
+            let target = (tailingSevenAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            config.tailingSevenAddress = target.isEmpty ? PxcConnection.gateway(for: config.address) ?? "192.168.10.1" : target
         }
         if outputMode == .tailing {
             config.tailingAddress = (tailingAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2612,6 +2635,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         ninebot43AddressField.isEnabled = value
         refreshNinebotQuickRePairButton()
         tailingAddressField.isEnabled = value
+        tailingSevenAddressField.isEnabled = value
         ninebotVehicleAutoWakeSwitch.isEnabled = value
         zxmotoAddressField.isEnabled = value
         zxmotoPortField.isEnabled = value
@@ -2850,7 +2874,7 @@ extension ReceiverViewController {
     fileprivate func configureSettingsControls() {
         let brands: [(String, [HeadUnitOutput])] = [
             (CWL("九号"), [.ninebot43, .ninebot, .ninebotSeven]),
-            (CWL("台铃"), [.tailing]),
+            (CWL("台铃"), [.tailing, .tailingSeven]),
             (CWL("极核"), [.zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3]),
             (CWL("春风"), [.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .cfmoto500SR]),
             (CWL("首驱"), [.shouqu, .shouqu5, .shouqu5JPEG, .shouqu62]),
@@ -2973,6 +2997,9 @@ extension ReceiverViewController {
         ninebot43AddressField.keyboardType = .decimalPad
         ninebot43AddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
         tailingAddressField.text = defaults.string(forKey: "tailingAddress") ?? "192.168.1.1"
+        tailingSevenAddressField.text = defaults.string(forKey: "tailingSevenAddress") ?? ""
+        tailingSevenAddressField.keyboardType = .decimalPad
+        tailingSevenAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
         tailingAddressField.keyboardType = .decimalPad
         tailingAddressField.addTarget(self, action: #selector(saveHeadUnitOutput), for: .editingDidEnd)
         defaults.register(defaults: [Self.ninebotVehicleAutoWakeKey: true])
@@ -3007,7 +3034,7 @@ extension ReceiverViewController {
         }
         nameField.addTarget(self, action: #selector(receiverNameChanged), for: .editingDidEnd)
         channelField.keyboardType = .numberPad
-        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, tailingAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
+        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, tailingAddressField, tailingSevenAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
             $0.returnKeyType = .done
             $0.addTarget($0, action: #selector(UIResponder.resignFirstResponder), for: .editingDidEndOnExit)
             if $0.inputAccessoryView == nil {
@@ -3033,6 +3060,7 @@ extension ReceiverViewController {
         UserDefaults.standard.set(ninebotAddressField.text ?? "", forKey: "ninebotAddress")
         UserDefaults.standard.set(ninebot43AddressField.text ?? "", forKey: "ninebot43Address")
         UserDefaults.standard.set(tailingAddressField.text ?? "", forKey: "tailingAddress")
+        UserDefaults.standard.set(tailingSevenAddressField.text ?? "", forKey: "tailingSevenAddress")
         refreshVideoOutputSummary()
     }
     @objc private func zeehoFrameRateChanged() {
@@ -3564,6 +3592,9 @@ extension ReceiverViewController {
                     viewAreaSection(),
                     SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)])
                 ]
+            }
+            if outputMode == .tailingSeven {
+                return [SettingsSection(outputMode.title, [.info(CWL("仪表画面"), "1024×600 · H.264 · 30 FPS")]), viewAreaSection()]
             }
             if outputMode == .tailing {
                 return [
@@ -4118,6 +4149,11 @@ extension ReceiverViewController {
         case .carLife: return carLifeOutputSections()
         case .airPlay: return airPlayOutputSections()
         case .tailing: return tailingOutputSections()
+        case .tailingSeven:
+            return [SettingsSection(outputMode.title, footer: CWL("先加入仪表 Wi-Fi，启动 CarPlay，再从仪表手动进入投屏页面。留空时尝试当前网段的 .1；需要时填写仪表实际地址。"), [
+                .field(CWL("仪表 IP 地址"), tailingSevenAddressField, placeholder: CWL("留空自动发现")),
+                .note(tailingStatus)
+            ])]
         case .zxmoto820r:
             return [SettingsSection(outputMode.title, footer: "iPhone 加入 ZXMOTO 仪表 Wi-Fi（热点名一般是 iteAP 或 ZXMOTO-…），在仪表打开投屏导航后启动 CarPlay。820R 走 EYLink 协议：镜像走 TCP 11111（BSD socket 直连，失败会打印 errno），控制 TCP 11113；网关默认取手机 IP 网段的 .1（常见 192.168.21.1 或 192.168.43.1）。仪表 OK 实测镜像窗口 800×368 @ 30 FPS；CarPlay 画布按 1600×736 声明后精确缩小 0.5，画面铺满无黑边。500RR 请改用「张雪 500RR（25）/（26）」预设（ZxMoto 实现）。BLE 扫码握手暂未实现，若手动连接无画面请提交日志。锁屏续投需在 iOS 打开「CarPlay 锁定时允许」和「自动开启画中画」，并保持下方后台开关开启。", [
                 .field(CWL("仪表 IP 地址"), eylinkAddressField, placeholder: "192.168.43.1"),
@@ -4284,7 +4320,7 @@ extension ReceiverViewController {
         if configuration.motorcycleProfile != nil { updateMotorcycleStatus(CWL("正在连接摩托车仪表…")) }
         if configuration.cfmotoProfile != nil { updateCfmotoStatus("正在推流到春风仪表…") }
         if configuration.ninebotAddress != nil { updateNinebotStatus(CWL("正在连接九号仪表…")) }
-        if configuration.tailingAddress != nil { updateTailingStatus(CWL("正在连接台铃仪表…")) }
+        if configuration.tailingAddress != nil || configuration.tailingSevenAddress != nil { updateTailingStatus(CWL("正在连接台铃仪表…")) }
         if configuration.zxmotoAddress != nil { updateZxMotoStatus(CWL("正在连接 ZxMoto 仪表…")) }
         if configuration.carLifeEnabled {
             updateCarLifeStatus(CWL("正在等待车机连接…"))

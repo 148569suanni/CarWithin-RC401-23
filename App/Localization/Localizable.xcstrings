@@ -9311,6 +9311,159 @@
         }
       }
     },
+    "台铃 7 寸" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TAILG 7-inch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "台铃 7 寸"
+          }
+        }
+      }
+    },
+    "台铃 7 寸监听失败" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not listen for the TAILG 7-inch instrument"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "台铃 7 寸监听失败"
+          }
+        }
+      }
+    },
+    "等待台铃 7 寸仪表回连" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the TAILG 7-inch instrument to connect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待台铃 7 寸仪表回连"
+          }
+        }
+      }
+    },
+    "台铃 7 寸视频连接已断开，等待回连" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TAILG 7-inch video disconnected. Waiting to reconnect."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "台铃 7 寸视频连接已断开，等待回连"
+          }
+        }
+      }
+    },
+    "台铃 7 寸已回连，等待 CarPlay 画面" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TAILG 7-inch connected. Waiting for CarPlay video."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "台铃 7 寸已回连，等待 CarPlay 画面"
+          }
+        }
+      }
+    },
+    "已向台铃 7 寸发送 CarPlay 画面" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CarPlay video sent to the TAILG 7-inch instrument"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已向台铃 7 寸发送 CarPlay 画面"
+          }
+        }
+      }
+    },
+    "等待启动 CarPlay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for CarPlay to start"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待启动 CarPlay"
+          }
+        }
+      }
+    },
+    "iPhone 加入仪表 Wi-Fi，启动 CarPlay，再从仪表手动进入投屏页面。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join the instrument Wi-Fi on iPhone, start CarPlay, then open projection on the instrument."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 加入仪表 Wi-Fi，启动 CarPlay，再从仪表手动进入投屏页面。"
+          }
+        }
+      }
+    },
+    "先加入仪表 Wi-Fi，启动 CarPlay，再从仪表手动进入投屏页面。留空时尝试当前网段的 .1；需要时填写仪表实际地址。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join the instrument Wi-Fi, start CarPlay, then open projection on the instrument. Leave the address blank to try .1 on the current subnet, or enter the instrument address."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先加入仪表 Wi-Fi，启动 CarPlay，再从仪表手动进入投屏页面。留空时尝试当前网段的 .1；需要时填写仪表实际地址。"
+          }
+        }
+      }
+    },
     "台铃 4.3 寸" : {
       "extractionState" : "manual",
       "localizations" : {
