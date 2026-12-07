@@ -8553,6 +8553,26 @@
         }
       }
     },
+    "升仕 150D" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zontes 150D"
+          }
+        }
+      }
+    },
+    "加入升仕 150D 仪表 Wi-Fi，结束原厂投屏，打开互联页后启动 CarPlay。此实验档仍待实车确认出画。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join the Zontes 150D dashboard Wi-Fi, stop the manufacturer’s projection, open the dashboard connection page, and start CarPlay. This experimental preset still needs an on-vehicle display test."
+          }
+        }
+      }
+    },
     "升仕 368E" : {
       "localizations" : {
         "en" : {
@@ -21936,12 +21956,12 @@
         }
       }
     },
-    "552X 24 款通用 PXC 配置，初始尺寸沿用 TRK 702，实际尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。" : {
+    "552X 24 款通用 PXC 配置，初始画布为 800×480，实际输出尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。" : {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Generic 2024 552X PXC preset, initially using the TRK 702 canvas. The dashboard negotiates the actual size. If video is unavailable, try 2024 552X Test 2. Join the dashboard Wi-Fi and open its connection page before starting CarPlay."
+            "value": "Generic 2024 552X PXC preset, with an initial 800×480 canvas. The dashboard negotiates the actual size. If video is unavailable, try 2024 552X Test 2. Join the dashboard Wi-Fi and open its connection page before starting CarPlay."
           }
         }
       }

@@ -185,6 +185,64 @@ struct TailingTests {
         print("PASS: NS150LA wake cancellation")
     }
 
+    private static func zontes150DSession(identity: TailingIdentity) throws {
+        let address = "127.0.0.1"
+        let listener = try TailingSocket.listening(localIP: address, port: 10930)
+        defer { listener.close() }
+        let phone = TailingPhoneInfo(package: "CarWithin", versionCode: 22, model: "iPhone",
+                                     systemVersion: "27.0", width: 430, height: 932, rotation: 0)
+        let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "150D",
+            identityProvider: { identity }, variant: .zontes150D,
+            packageOverride: "net.easyconn.carman.easyride", log: { _ in })
+        defer { connection.close() }
+        let started = DispatchSemaphore(value: 0)
+        let errors = Box<Error?>(nil)
+        DispatchQueue.global().async {
+            defer { started.signal() }
+            do { try connection.start() } catch { errors.set(error) }
+        }
+        let probe = try acceptNS150LAProbe(listener, address: address)
+        defer { probe.close() }
+        let request = try TailingProtocol.readControl { try probe.readExactly($0, timeout: 2) }
+        let query = try TailingProtocol.object(request.payload)
+        try expect(query["phoneType"] as? String == "iOS" && query["packageName"] as? String == "net.easyconn.carman.easyride", "150D probe")
+        try probe.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": true])))
+        func connect(_ port: UInt16) throws -> TailingSocket {
+            let socket = try TailingSocket.create()
+            try socket.connect(localIP: address, remoteIP: address, port: port)
+            return socket
+        }
+        let control = try connect(10922)
+        let media = try connect(10711)
+        let video = try connect(10710)
+        defer { video.close(); media.close(); control.close() }
+        try control.write(TailingProtocol.control(0x10010, payload: TailingProtocol.json(["HUID": "150D-smoke"])))
+        let capability = try TailingProtocol.readControl { try control.readExactly($0, timeout: 2) }
+        guard let proof = try TailingProtocol.object(capability.payload)["encryptedHUID"] as? String else {
+            throw TestError.failed("150D media identity missing")
+        }
+        try control.write(TailingProtocol.control(0x10200, identifier: 7, payload: TailingProtocol.json(["night": false])))
+        let night = try TailingProtocol.readControl { try control.readExactly($0, timeout: 2) }
+        try expect(night.command == 0x10201 && night.identifier == 7 && night.payload.isEmpty, "150D night-mode ACK")
+        var config = Data([0x20, 3, 0x80, 1, 0, 0, 0, 0, 2, 0, 0, 0])
+        config.append(Data(repeating: 0, count: 20))
+        config.append(Data(proof.utf8))
+        try media.write(TailingProtocol.auxiliary(16, payload: config))
+        let reply = try TailingProtocol.readAuxiliary { try media.readExactly($0, timeout: 2) }
+        try expect(reply.command == 17 && reply.payload == Data([2, 0, 0, 0, 0x20, 3, 0x80, 1]), "150D 800×384 media reply")
+        try media.write(TailingProtocol.auxiliary(112))
+        let stream = try TailingProtocol.readAuxiliary { try media.readExactly($0, timeout: 2) }
+        try expect(stream.command == 113 && started.wait(timeout: .now() + 2) == .success, "150D stream start")
+        if let error = errors.get() { throw error }
+        try video.write(TailingProtocol.auxiliary(114))
+        try connection.waitForH264Request()
+        let frame = Data([0, 0, 0, 1, 0x65, 0x88, 0x84, 0x21])
+        try connection.sendH264(frame, keyframe: true)
+        let expected = try TailingProtocol.h264(frame, includePrefix: true)
+        try expect(try video.readExactly(expected.count, timeout: 2) == expected, "150D first H.264 frame")
+        print("PASS: 升仕 150D 模拟仪表握手、night 应答、媒体身份回显、800×384 协商及首帧发送")
+    }
+
     static func main() throws {
         for message in [TailingError.timeout("TCP8200").localizedDescription,
                         TailingError.protocolFailure("Yunmo").localizedDescription,
@@ -223,6 +281,7 @@ struct TailingTests {
         }
         try rejectedInstrument()
         try cancelledHandshake()
+        try zontes150DSession(identity: stableIdentity)
         print("PASS: 台铃拆包/合包、长度校验、RSA2048/type1、TCP取消、模拟仪表握手/逐帧拉取/保活/重启、错误型号拒绝、协商中停止、NS150GX(25款) PXC会话")
     }
 
