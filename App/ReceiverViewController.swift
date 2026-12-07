@@ -570,6 +570,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var projectionPhase: String?
     private let handlebarBluetooth = HandlebarBluetoothControl()
     private let projectionActivityEnabledKey = "projectionActivityEnabled"
+    private let projectionActivityDefaultEnabled = false
     private let projectionBatteryOutputKey = "projectionActivityBMSOutput"
     private let projectionBatteryFields: [ANTBMSCardConfiguration.Field] = [.charge, .voltage, .power]
 
@@ -617,7 +618,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
 
     private func refreshProjectionActivity(force: Bool = false) {
-        guard UserDefaults.standard.object(forKey: projectionActivityEnabledKey) as? Bool ?? true else { return }
+        guard UserDefaults.standard.object(forKey: projectionActivityEnabledKey) as? Bool ?? projectionActivityDefaultEnabled else { return }
         #if os(iOS) && !targetEnvironment(macCatalyst)
         guard #available(iOS 16.2, *) else { return }
         let showsBattery = projectsBatteryToActivity && antBMS.isReadingEnabled
@@ -3784,7 +3785,7 @@ extension ReceiverViewController {
 
     private func projectionActivitySettingsPage() -> SettingsPageController {
         page(CWL("灵动岛与实时活动")) { [unowned self] in
-            let enabled = savedSwitch(projectionActivityEnabledKey, defaultValue: true) { [weak self] active in
+            let enabled = savedSwitch(projectionActivityEnabledKey, defaultValue: projectionActivityDefaultEnabled) { [weak self] active in
                 guard let self else { return }
                 if active { self.refreshProjectionActivity(force: true) }
                 else { self.endProjectionActivity(clearPhase: false) }
