@@ -7,7 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 
-internal enum class InstrumentModel(val title: String, val profile: StreamProfile?) {
+internal enum class InstrumentModel(val title: String, val profile: StreamProfile?, val byteCatBLE: Boolean = false) {
     NINEBOT_JPEG("九号 4.3 寸", StreamProfile.jpeg43()),
     NINEBOT_FIVE("九号 5 寸", StreamProfile.defaults()),
     NINEBOT_SEVEN("九号 7 寸（实验）", StreamProfile.sevenInch()),
@@ -43,12 +43,14 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     ZONTES_368G("升仕 368G（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
     ZONTES_703RR("升仕 703RR（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
     QJ_SRT550("钱江 SRT550（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
-    KOVE_450RR_HP("凯越 450RR 高性能版（实验）", StreamProfile.easyConn(800, 480, 30, 3500000));
+    KOVE_450RR_HP("凯越 450RR 高性能版（实验）", StreamProfile.easyConn(800, 480, 30, 3500000)),
+    KOVE_450R("凯越 450R（曼岛一代）（实验）", StreamProfile.kove450R(), byteCatBLE = false);
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
     val usesNamedAp get() = isShouqu || name.startsWith("CFMOTO_") || name.startsWith("HONDA_") || this == ZONGSHEN_RT150E
-    val supportsAp get() = apGateway != null || usesNamedAp
+    val usesThinkerRide get() = profile?.transport() == StreamProfile.Transport.THINKERRIDE_TCP
+    val supportsAp get() = apGateway != null || usesNamedAp || usesThinkerRide
     val apGateway get() = when (profile?.transport()) {
         StreamProfile.Transport.YUNMO_TCP -> "192.168.4.1"
         StreamProfile.Transport.KOVE_450RR_TCP, StreamProfile.Transport.KOVE_800X_EY_TCP -> "192.168.13.1"
@@ -65,7 +67,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         SHOUQU_FIVE -> DeviceCatalog.shouquCandidate(name) ||
             name?.matches(Regex("(?i)(?:DIRECT-)?SQ_[0-9A-F]{4,16}")) == true
         SHOUQU_43, SHOUQU_FIVE_JPEG, SHOUQU_62 -> DeviceCatalog.shouquCandidate(name)
-        KOVE_625X, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
+        KOVE_625X, KOVE_450R, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
         HONDA_NS150LA, HONDA_NS150GX -> name?.startsWith("DIRECT-go-SDH-", ignoreCase = true) == true
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
         ZONGSHEN_RT150E -> name?.startsWith("ZS_", ignoreCase = true) == true
@@ -199,6 +201,7 @@ internal class InstrumentOutput(
     profile: StreamProfile,
     preview: VideoPreview?,
     displayArea: OutputDisplayArea,
+    thinkerRideBle: ThinkerRideBle? = null,
     onStatus: (String) -> Unit,
     onLog: (String) -> Unit,
     onFinished: (String?) -> Unit,
@@ -213,7 +216,7 @@ internal class InstrumentOutput(
         override fun stats(message: String) = onStatus(message)
         override fun finished() = onFinished(null)
         override fun finished(reason: String?) = onFinished(reason)
-    })
+    }, thinkerRideBle)
 
     fun run() = session.run()
     fun stop() = session.stop()

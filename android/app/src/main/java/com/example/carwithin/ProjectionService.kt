@@ -56,6 +56,7 @@ internal data class ProjectionState(
     val browserSound: Boolean = false,
     val browserScreens: List<String> = emptyList(),
     val vehicleLabel: String = "",
+    val thinkerRideDevice: ThinkerRideBle.Device? = null,
 )
 
 class ProjectionService : Service() {
@@ -169,6 +170,7 @@ class ProjectionService : Service() {
     private lateinit var p2p: P2pController
     internal lateinit var vehicleBle: NinebotVehicleBle
         private set
+    internal val thinkerRideScanner by lazy { ThinkerRideBle.Scanner(this) }
     private var route: P2pController.Route? = null
     private var apRoute = false
     private var source: CarLifeSession? = null
@@ -196,7 +198,10 @@ class ProjectionService : Service() {
                 model = savedModel ?: it.model, browserScreens = savedBrowserScreens(),
                 browserSound = settings.getBoolean("browser_sound", false),
                 showAllP2pDevices = settings.getBoolean("show_all_p2p_devices", false),
-                vehicleLabel = settings.getString("vehicle_label", "").orEmpty())
+                vehicleLabel = settings.getString("vehicle_label", "").orEmpty(),
+                thinkerRideDevice = settings.getString("thinkerride_address", null)?.let { address ->
+                    ThinkerRideBle.Device(address, settings.getString("thinkerride_name", "ThinkerRide") ?: "ThinkerRide")
+                })
         }
         vehicleBle = NinebotVehicleBle(this, ::record, ::vehicleNavigationChanged)
         vehicleBle.useSize(state.value.model)
@@ -259,11 +264,24 @@ class ProjectionService : Service() {
     internal fun selectModel(model: InstrumentModel) {
         if (source != null || state.value.connecting || route != null || output != null) return
         if (state.value.model == model) return
+        if (state.value.model.usesThinkerRide) thinkerRideScanner.stop()
         mutableState.update {
             it.copy(model = model, peers = emptyList(), connection = "仪表未连接", output = "投屏未开始")
         }
         vehicleBle.useSize(model)
         settings.edit().putString("model", model.name).apply()
+    }
+
+    internal fun scanThinkerRide() {
+        if (state.value.model.usesThinkerRide && output == null) thinkerRideScanner.start()
+    }
+
+    internal fun selectThinkerRideDevice(device: ThinkerRideBle.Device) {
+        if (!state.value.model.usesThinkerRide || output != null || device !in thinkerRideScanner.state.value.devices) return
+        thinkerRideScanner.stop()
+        settings.edit().putString("thinkerride_address", device.address).putString("thinkerride_name", device.name).apply()
+        mutableState.update { it.copy(thinkerRideDevice = device) }
+        if (autoOutput) prepareInstrument(canReconnectVehicleWifi)
     }
 
     internal fun connect(device: WifiP2pDevice) {
@@ -296,10 +314,12 @@ class ProjectionService : Service() {
         val candidates = connectivity.allNetworks.mapNotNull { network ->
             if (connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return@mapNotNull null
             val properties = connectivity.getLinkProperties(network) ?: return@mapNotNull null
-            val gateway = properties.routes.firstNotNullOfOrNull { candidate ->
-                val ip = candidate.gateway as? Inet4Address
-                ip?.takeIf { candidate.isDefaultRoute && (address == null || ip.hostAddress == address) }
-            } ?: return@mapNotNull null
+            val gateway = if (model.usesThinkerRide) null else {
+                properties.routes.firstNotNullOfOrNull { candidate ->
+                    val ip = candidate.gateway as? Inet4Address
+                    ip?.takeIf { candidate.isDefaultRoute && (address == null || ip.hostAddress == address) }
+                } ?: return@mapNotNull null
+            }
             if (model.usesNamedAp) {
                 val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
                 val ssid = runCatching { wifi.connectionInfo.ssid }.getOrNull()?.removeSurrounding("\"")
@@ -308,10 +328,16 @@ class ProjectionService : Service() {
             val local = properties.linkAddresses.firstNotNullOfOrNull { it.address as? Inet4Address } ?: return@mapNotNull null
             P2pController.Route(null, properties.interfaceName.orEmpty(), local, gateway, network)
         }
-        val target = candidates.singleOrNull()
+        val target = if (model.usesThinkerRide) {
+            val active = connectivity.activeNetwork
+            candidates.firstOrNull { it.network() == active } ?: candidates.singleOrNull()
+        } else candidates.singleOrNull()
         if (target == null) {
-            val hint = if (address == null) "请先加入当前档位对应的仪表 Wi-Fi，并允许系统读取 Wi-Fi 名称"
-                else "请先在系统 Wi-Fi 中加入对应仪表热点（网关 $address）"
+            val hint = when {
+                model.usesThinkerRide -> "请先在系统设置中加入仪表所在的 Wi-Fi 热点"
+                address == null -> "请先加入当前档位对应的仪表 Wi-Fi，并允许系统读取 Wi-Fi 名称"
+                else -> "请先在系统 Wi-Fi 中加入对应仪表热点（网关 $address）"
+            }
             mutableState.update { it.copy(connection = hint) }
             return
         }
@@ -436,6 +462,10 @@ class ProjectionService : Service() {
     }
 
     private fun prepareInstrument(canReconnect: Boolean) {
+        if (state.value.model.usesThinkerRide && state.value.thinkerRideDevice == null) {
+            mutableState.update { it.copy(output = "请先扫描并选择仪表蓝牙") }
+            return
+        }
         val vehicleTarget = if (needsVehicleNavigation) pairedVehicleTarget() else null
         if (route != null && (!needsVehicleNavigation || route?.target() == vehicleTarget)) {
             startOutput(false)
@@ -484,17 +514,34 @@ class ProjectionService : Service() {
 
     internal fun startOutput(testPattern: Boolean) {
         val target = route ?: return
-        if (apRoute && getSystemService(ConnectivityManager::class.java).getLinkProperties(target.network()) == null) {
-            disconnect()
-            return
+        if (apRoute) {
+            val link = getSystemService(ConnectivityManager::class.java).getLinkProperties(target.network())
+            if (link == null || state.value.model.usesThinkerRide && link.linkAddresses.none { it.address == target.local() }) {
+                disconnect()
+                return
+            }
         }
         if (needsVehicleNavigation && (!vehicleNavigationReady || target.target() != pairedVehicleTarget())) return
         if ((!testPattern && source == null) || output != null) return
-        keepRunning()
-        lateinit var session: InstrumentOutput
         val settings = state.value
         val model = settings.model
         val preset = model.profile ?: return
+        val thinkerRideBle = if (model.usesThinkerRide) {
+            val device = settings.thinkerRideDevice
+            val message = when {
+                device == null -> "请先扫描并选择仪表蓝牙"
+                !ThinkerRideBle.hasPermissions(this, scan = false) -> "请允许蓝牙权限后重新连接仪表"
+                else -> null
+            }
+            if (device == null || message != null) {
+                mutableState.update { it.copy(output = message.orEmpty()) }
+                return
+            }
+            thinkerRideScanner.stop()
+            ThinkerRideBle(applicationContext, device.address, model.byteCatBLE)
+        } else null
+        keepRunning()
+        lateinit var session: InstrumentOutput
         val profile = if (model == InstrumentModel.NINEBOT_FIVE) {
             StreamProfile(preset.width(), preset.height(), settings.fps.coerceAtMost(30),
                 preset.bitrate(), 0, StreamProfile.Scale.FIT)
@@ -502,6 +549,7 @@ class ProjectionService : Service() {
         var failed: String? = null
         session = InstrumentOutput(
             this, target, profile, if (testPattern) null else preview, displayArea(model),
+            thinkerRideBle = thinkerRideBle,
             onStatus = { status ->
                 main.post {
                     if (output === session) mutableState.update { it.copy(output = status) }
@@ -534,6 +582,7 @@ class ProjectionService : Service() {
             testPattern = testPattern,
             output = when {
                 model == InstrumentModel.NINEBOT_JPEG -> "等待九号 4.3 寸仪表回应…"
+                model.usesThinkerRide -> "正在连接仪表蓝牙，请在仪表上确认配对并长按向上键（UP）"
                 testPattern -> "正在发送动态测试图"
                 else -> "等待 CarLife 画面"
             },
@@ -704,6 +753,7 @@ class ProjectionService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(stopBatteryDiscoveryTask)
+        thinkerRideScanner.stop()
         batteryHistory.stop()
         stopBrowser()
         xiaoha.stop()
