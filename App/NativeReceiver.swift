@@ -260,10 +260,12 @@ final class NativeReceiver {
                         model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
                         width: configuration.width, height: configuration.height, rotation: 1)
                     let generation = self.generation
-                    let onGiveUp: (() -> Void)? = profile == .ns150la ? { [weak self] in
+                    let onGiveUp: (() -> Void)? = (profile == .ns150la || profile.pxcProfile.pxcVariant == .easyConnLegacy) ? { [weak self] in
                         self?.queue.async { [weak self] in
                             guard let self, self.generation == generation else { return }
-                            self.fail("NS150LA 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
+                            self.fail(profile.pxcProfile.pxcVariant == .easyConnLegacy
+                                ? "\(profile.title) 未能建立或恢复仪表视频连接，已停止 CarPlay，请查看前面的日志"
+                                : "NS150LA 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
                         }
                     } : nil
                     self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: address, phone: phone,

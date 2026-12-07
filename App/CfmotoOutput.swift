@@ -152,8 +152,20 @@ final class CfmotoOutput {
                 var disconnectedSince: TimeInterval?
                 let identityProvider: () throws -> TailingIdentity =
                     profile.pxcVariant == .ns150la ? NS150LAIdentity.load : TailingIdentity.load
+                if profile.pxcVariant == .easyConnLegacy, !waitForFirstVideoFrame() {
+                    queue.async { [self] in close() }
+                    return
+                }
                 while active {
                     var attemptAddress = localAddress
+                    if profile.pxcVariant == .easyConnLegacy, let since = disconnectedSince {
+                        if reconnectExpired(since: since) { break }
+                        guard ReceiverConfiguration.wifiIPv4Address() == localAddress else {
+                            report("等待仪表 Wi-Fi 恢复…")
+                            sleepWhileActive(retryDelays[1])
+                            continue
+                        }
+                    }
                     if let since = disconnectedSince, profile.pxcVariant.usesWakeProbe || onReconnected != nil {
                         if reconnectExpired(since: since) { break }
                         let current = ReceiverConfiguration.wifiIPv4Address()
@@ -189,8 +201,8 @@ final class CfmotoOutput {
                             encodeHeight = size.height
                             // 极核逻辑：用仪表报的 fps，码率按 2.5 Mbit/s @25 FPS 线性换算。
                             // 例：仪表报 25 → 2.5 Mbit/s，报 30 → 3.0 Mbit/s。
-                            effectiveFps = profile == .fiveInch ? size.fps : profile.fps
-                            effectiveBitrate = profile == .fiveInch ? CfmotoProfile.bitrate(for: size.fps) : profile.bitrate
+                            effectiveFps = profile.pxcVariant == .easyConnLegacy ? 30 : (profile == .fiveInch ? size.fps : profile.fps)
+                            effectiveBitrate = profile.pxcVariant == .easyConnLegacy ? 6_000_000 : (profile == .fiveInch ? CfmotoProfile.bitrate(for: size.fps) : profile.bitrate)
                             encoder?.invalidate()
                             encoder = nil
                             lastKeyframe = -.infinity
@@ -265,7 +277,7 @@ final class CfmotoOutput {
                         }
                     } catch {
                         if active {
-                            if profile.discoversEasyConn && !profile.pxcVariant.respondsToEveryPull {
+                            if profile.discoversEasyConn && !profile.pxcVariant.respondsToEveryPull && profile.pxcVariant != .easyConnLegacy {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
                             }
@@ -288,6 +300,24 @@ final class CfmotoOutput {
                 closeCurrentConnection()
                 queue.async { [self] in close() }
             }
+        }
+
+        // Do not open the dashboard pull queue until a decoded CarPlay frame is available.
+        private func waitForFirstVideoFrame() -> Bool {
+            let deadline = ProcessInfo.processInfo.systemUptime + 45
+            report("等待 iPhone 建立视频流…")
+            requestKeyframe()
+            while active {
+                if queue.sync(execute: { latest != nil }) { return active }
+                if ProcessInfo.processInfo.systemUptime >= deadline {
+                    onLog("552X：45 秒内未收到可解码的 CarPlay 首帧，尚未连接仪表")
+                    report("CarPlay 未提供可用画面，请重新启动")
+                    onGiveUp?()
+                    return false
+                }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            return false
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
@@ -445,7 +475,7 @@ final class CfmotoOutput {
                 do {
                     if encoder == nil {
                         guard now - lastCodecFailure >= 0.5 else { return nil }
-                        let level = profile.pxcVariant == .ns150la ? kVTProfileLevel_H264_Baseline_3_1 : kVTProfileLevel_H264_Baseline_AutoLevel
+                        let level = [.ns150la, .easyConnLegacy].contains(profile.pxcVariant) ? kVTProfileLevel_H264_Baseline_3_1 : kVTProfileLevel_H264_Baseline_AutoLevel
                         encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
                                                   fps: effectiveFps, bitrate: effectiveBitrate, profileLevel: level) { [weak self] result in
                             guard let self else { return }
