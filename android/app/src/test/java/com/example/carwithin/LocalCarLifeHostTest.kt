@@ -22,4 +22,16 @@ class LocalCarLifeHostTest {
         assertEquals(LocalCarLifeHost.VIVO_JOVI, LocalCarLifeHost.resolve(null, withVivo))
         assertNull(LocalCarLifeHost.resolve(null, emptyList()))
     }
+
+    @Test
+    fun protocolTraitsFollowTheVerifiedHostBehaviour() {
+        // OPPO Car+ is the verified baseline: CarLife 4.0, all channels opened before the handshake.
+        assertEquals(0, LocalCarLifeHost.OPPO.protocolMinor)
+        assertEquals(false, LocalCarLifeHost.OPPO.defersChannels)
+        assertEquals(false, LocalCarLifeHost.OPPO.officialDeviceInfo)
+        // Xiaomi CarWith only opens VIDEO..DATA after the HU version and negotiates 4.1.
+        assertEquals(1, LocalCarLifeHost.XIAOMI.protocolMinor)
+        assertEquals(true, LocalCarLifeHost.XIAOMI.defersChannels)
+        assertEquals(true, LocalCarLifeHost.XIAOMI.officialDeviceInfo)
+    }
 }
