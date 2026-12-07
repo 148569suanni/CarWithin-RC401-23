@@ -25,6 +25,7 @@
         <package android:name="com.vivo.carlauncher" />
         <package android:name="com.baidu.carlife.vivo" />
         <package android:name="com.baidu.carlife" />
+        <package android:name="com.baidu.carlife.honor" />
     </queries>
 
     <application

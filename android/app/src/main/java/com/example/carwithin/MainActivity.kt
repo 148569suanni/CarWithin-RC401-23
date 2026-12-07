@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
     private var bound = false
     private var resumed by mutableStateOf(false)
     private var floatingPreview by mutableStateOf(false)
+    private var honorAdapterNeedsHost by mutableStateOf(false)
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
@@ -229,6 +230,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumed = true
         installedHosts = LocalCarLifeHost.installed(this)
+        honorAdapterNeedsHost = LocalCarLifeHost.honorAdapterNeedsSeparateHost { name ->
+            runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess
+        }
     }
 
     override fun onPause() {
@@ -776,11 +780,18 @@ class MainActivity : ComponentActivity() {
                         Text(
                             when {
                                 state.carLifeRunning -> state.source
-                                else -> selectedHost?.title ?: "需要兼容车联组件"
+                                else -> selectedHost?.title ?: if (honorAdapterNeedsHost)
+                                    "荣耀内置转换盒不支持同机连接" else "需要兼容车联组件"
                             },
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         )
                     }
+                }
+                if (!state.carLifeRunning && selectedHost == null && honorAdapterNeedsHost) {
+                    Text(
+                        "请在荣耀应用市场安装独立百度 CarLife+（包名 com.baidu.carlife），再返回重试。",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 ModelSelector(service, state)
                 Button(

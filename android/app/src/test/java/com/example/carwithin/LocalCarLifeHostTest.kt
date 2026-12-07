@@ -22,4 +22,16 @@ class LocalCarLifeHostTest {
         assertEquals(LocalCarLifeHost.VIVO_JOVI, LocalCarLifeHost.resolve(null, withVivo))
         assertNull(LocalCarLifeHost.resolve(null, emptyList()))
     }
+
+    @Test
+    fun honorAdapterIsNotUsedAsTheSamePhoneHost() {
+        val onlyAdapter = setOf("com.baidu.carlife.honor")
+        assertEquals(emptyList<LocalCarLifeHost>(), LocalCarLifeHost.installed(onlyAdapter::contains))
+        assertEquals(true, LocalCarLifeHost.honorAdapterNeedsSeparateHost(onlyAdapter::contains))
+
+        val withBaidu = onlyAdapter + "com.baidu.carlife"
+        assertEquals(false, LocalCarLifeHost.honorAdapterNeedsSeparateHost(withBaidu::contains))
+        assertEquals(LocalCarLifeHost.BAIDU_CARLIFE, LocalCarLifeHost.resolve(null,
+            LocalCarLifeHost.installed(withBaidu::contains)))
+    }
 }
