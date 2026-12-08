@@ -257,16 +257,32 @@ final class NativeReceiver {
                         model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
                         width: configuration.width, height: configuration.height, rotation: 1)
                     let generation = self.generation
-                    let onGiveUp: (() -> Void)? = (profile == .ns150la || profile.pxcProfile.pxcVariant == .easyConnLegacy) ? { [weak self] in
-                        self?.queue.async { [weak self] in
-                            guard let self, self.generation == generation else { return }
-                            self.fail(profile.pxcProfile.pxcVariant == .easyConnLegacy
-                                ? "\(profile.title) 未能建立或恢复仪表视频连接，已停止 CarPlay，请查看前面的日志"
-                                : "NS150LA 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
+                    let onGiveUp: (() -> Void)?
+                    if profile == .ns150la || profile.pxcProfile.pxcVariant == .easyConnLegacy {
+                        onGiveUp = { [weak self] in
+                            self?.queue.async { [weak self] in
+                                guard let self, self.generation == generation else { return }
+                                self.fail(profile.pxcProfile.pxcVariant == .easyConnLegacy
+                                    ? "\(profile.title) 未能建立或恢复仪表视频连接，已停止 CarPlay，请查看前面的日志"
+                                    : "NS150LA 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
+                            }
                         }
-                    } : nil
+                    } else if profile == .cfmoto800MTX {
+                        onGiveUp = { [weak self] in
+                            self?.queue.async { [weak self] in
+                                guard let self, self.generation == generation else { return }
+                                self.fail("春风 800MT-X 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
+                            }
+                        }
+                    } else {
+                        onGiveUp = nil
+                    }
+                    let onReconnected: ((String) -> Void)? = profile == .cfmoto800MTX
+                        ? { [weak self] address in self?.watchVideoAfterReconnect(.cfmoto, address: address, run: generation) }
+                        : nil
                     self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: address, phone: phone,
-                        profile: profile.pxcProfile, onState: state, onLog: log, requestKeyframe: keyframe, onGiveUp: onGiveUp)
+                        profile: profile.pxcProfile, onState: state, onLog: log, requestKeyframe: keyframe,
+                        onGiveUp: onGiveUp, onReconnected: onReconnected)
                 } else if profile.transport == .kove450RRH264 {
                     // Connect this push sender only when an authenticated video source exists.
                     let token = self.koveVideoSource.currentRevision
@@ -781,6 +797,7 @@ final class NativeReceiver {
                         else { self.zeeho.append(data, codec: codec, keyframe: keyframe) }
                     }
                     if configuration.ninebotAddress != nil || configuration.cfmotoProfile != nil ||
+                        configuration.motorcycleProfile == .cfmoto800MTX ||
                         (configuration.zeehoAddress != nil && configuration.zeehoProfile == .zeeho62) {
                         if self.lastInstrumentVideoAt != nil || keyframe {
                             if self.lastInstrumentVideoAt == nil || self.instrumentVideoStale {

@@ -53,6 +53,9 @@ code += '    func checkBrands() {\n' + brands + '''
         let kove = brands.filter { $0.1.contains(.kove450RRManIsland2) }
         precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.kove450RR)
                      && kove[0].1.contains(.kove800XHard) && !kove[0].1.contains(.koveInstrument))
+        precondition(brands.filter { $0.0 == CWL("春风") }.map { $0.1 } ==
+                     [[.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .cfmoto500SR]])
+        precondition(HeadUnitOutput.cfmoto800MTX.title.hasSuffix(CWL("（实验）")))
         precondition(brands.filter { $0.0 == CWL("本田") }.map { $0.1 } ==
                      [[.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150]])
         precondition(brands.filter { $0.0 == CWL("豪爵") }.map { $0.1 } == [[.ufr150vvl]])
@@ -87,12 +90,14 @@ code += '    func checkBrands() {\n' + brands + '''
             precondition(HeadUnitOutput.menuOrder.filter { $0 == expected }.count == 1)
         }
         for (id, expected) in [(55, HeadUnitOutput.benelli552X2024), (56, .benelli552X2024Test2),
-                               (57, .benelli552X2025), (58, .benelli552X2026), (59, .zeehoAE3), (60, .zontes150D)] {
+                               (57, .benelli552X2025), (58, .benelli552X2026), (59, .zeehoAE3),
+                               (60, .zontes150D), (61, .cfmoto800MTX)] {
             defaults.set(id, forKey: "headUnitOutputV2")
             restore()
             precondition(outputMode == expected && expected.rawValue == id)
             persistSelection()
             precondition(defaults.integer(forKey: "headUnitOutputV2") == id)
+            precondition(HeadUnitOutput.menuOrder.filter { $0 == expected }.count == 1)
         }
         checkBrands()
         precondition(HeadUnitOutput.zxmoto820r.eylink && !HeadUnitOutput.zxmoto25.eylink && !HeadUnitOutput.zxmoto26.eylink)
@@ -148,7 +153,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: IDs 0...54, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, KOVE EY and Shouqu routes")
+    print("PASS settings: IDs 0...61, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, KOVE EY and Shouqu routes")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))
