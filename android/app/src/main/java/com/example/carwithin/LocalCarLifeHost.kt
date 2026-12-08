@@ -6,9 +6,20 @@ import android.content.Intent
 import android.content.pm.PackageManager
 
 // Host entry points adapted from contributions #118 and #92.
-internal enum class LocalCarLifeHost(val title: String, private val packageName: String) {
+//
+// Besides "where to launch", each host also defines the protocol traits the phone side expects:
+//   protocolMinor      CarLife minor version to announce (OPPO 4.0, Xiaomi 4.1)
+//   defersChannels     true when the host keeps VIDEO..DATA closed until it has seen the HU version
+//   officialDeviceInfo true when 0x18003 must follow CarlifeDeviceInfo field numbers
+internal enum class LocalCarLifeHost(
+    val title: String,
+    private val packageName: String,
+    val protocolMinor: Int = 0,
+    val defersChannels: Boolean = false,
+    val officialDeviceInfo: Boolean = false,
+) {
     OPPO("OPPO Car+", "com.oplus.ocar"),
-    XIAOMI("小米 CarWith", "com.miui.carlink"),
+    XIAOMI("小米 CarWith", "com.miui.carlink", protocolMinor = 1, defersChannels = true, officialDeviceInfo = true),
     VIVO_JOVI("vivo Jovi InCar", "com.vivo.carlauncher"),
     BAIDU_CARLIFE("百度 CarLife+", "com.baidu.carlife");
 
@@ -25,8 +36,15 @@ internal enum class LocalCarLifeHost(val title: String, private val packageName:
                 else log("请手动打开 OPPO Car+ 的 CarLife 连接界面")
             }
             XIAOMI -> {
-                if (action("miui.intent.action.UCAR_CONNECT_SETTINGS") || menu()) {
-                    log("已打开小米 CarWith，请连接蓝牙设备并进入百度 CarLife 无线连接")
+                // Verified on HyperOS (CarWith 4.0.23): the wireless CarLife UI is exported as
+                // CarlifeAdbActivity. UCAR_CONNECT_SETTINGS only opens the Bluetooth pairing sheet on
+                // older builds and is not exported at all on newer ones, so it is the fallback.
+                val opened = component("com.miui.carlink.castfwk.usb.CarlifeAdbActivity") ||
+                    action("miui.intent.action.UCAR_CONNECT_SETTINGS") ||
+                    component("com.carwith.launcher.settings.phone.UCarScreenSettingsActivity") ||
+                    menu()
+                if (opened) {
+                    log("已打开小米 CarWith，请进入百度 CarLife 无线连接")
                 } else log("请手动打开小米 CarWith 的百度 CarLife 无线连接")
             }
             VIVO_JOVI -> {
