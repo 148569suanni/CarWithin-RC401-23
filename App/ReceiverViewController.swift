@@ -1096,7 +1096,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             stack.widthAnchor.constraint(lessThanOrEqualToConstant: 720)
         ])
         receiver.onLog = { [weak self] in self?.log($0) }; bluetooth.onLog = { [weak self] in self?.log($0) }
-        receiver.onControlConnected = { [weak self] in self?.sameDevice.didConnectControl() }
+        receiver.onControlVerified = { [weak self] in self?.sameDevice.didVerifyControl() }
         receiver.onFirstBrowserVideo = { [weak self] in
             guard let self, self.running, self.outputMode == .browser, self.browserBackgroundRecovery != .ready else { return }
             self.browserBackgroundRecovery = .ready
@@ -2343,6 +2343,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 guard let self, self.running, self.localStartupID == startupID else { return }
                 let elapsed = Int((ProcessInfo.processInfo.systemUptime - startupAt) * 1000)
                 self.log("本机 CarPlay 启动计时：收到首个视频关键帧，累计 \(elapsed) ms")
+                self.sameDevice.didReceiveVideo()
                 self.updateProjectionActivity("video")
             }
             receiver.onListening = { [weak self] port in
@@ -2623,11 +2624,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     private var supportsInstrumentAutoStart: Bool {
         outputMode.cfmoto || isZeehoAutoStartOutput || outputMode == .tailing ||
-            outputMode.ninebotMode != nil || outputMode == .shouqu
+            outputMode.ninebotMode != nil || outputMode == .shouqu || outputMode.motorcycleProfile?.autoStartPxcProfile != nil
     }
-    private func instrumentAutoStartEndpoint() -> (local: String, targets: [String], key: String, phoneType: PxcAutoStartProbe.PhoneType, ninebot: NinebotOutput.Mode?, shouqu: Bool)? {
+    private func instrumentAutoStartEndpoint() -> (local: String, targets: [String], key: String, phoneType: PxcAutoStartProbe.PhoneType, ninebot: NinebotOutput.Mode?, shouqu: Bool, easyConn: CfmotoProfile?)? {
         let ninebot = outputMode.ninebotMode
         let shouqu = outputMode == .shouqu
+        let easyConn = outputMode.motorcycleProfile?.autoStartPxcProfile
         guard supportsInstrumentAutoStart,
               let local = ReceiverConfiguration.wifiIPv4Address() else { return nil }
         let field: UITextField
@@ -2635,6 +2637,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case .tailing: field = tailingAddressField
         case .ninebot, .ninebotSeven, .ninebot43: field = activeNinebotAddressField
         case .shouqu: field = motorcycleAddressField
+        case _ where easyConn != nil: field = motorcycleAddressField
         default: field = outputMode.cfmoto ? cfmotoAddressField : activeZeehoAddressField
         }
         let typed = field.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -2648,7 +2651,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         guard !targets.isEmpty else { return nil }
         return (local, targets, "\(outputMode.rawValue):\(local):\(targets.joined(separator: ","))",
-                outputMode.cfmoto ? .android : .iOS, ninebot, shouqu)
+                outputMode.cfmoto ? .android : .iOS, ninebot, shouqu, easyConn)
     }
     @objc private func instrumentAutoStartChanged(_ sender: UISwitch) {
         let enabled = sender.isOn
@@ -2688,6 +2691,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             let verified = endpoint.targets.contains {
                 if let mode = endpoint.ninebot {
                     return NinebotOutput.verifyInstrument(localIP: endpoint.local, targetIP: $0, mode: mode)
+                }
+                if let profile = endpoint.easyConn {
+                    let variant = profile.pxcVariant
+                    let advertised = variant.skipsEasyConnDiscovery ? nil :
+                        EasyConnDiscovery.find(expected: $0, timeout: 1.5, decodesVogeTXT: variant == .voge250RR)
+                    return PxcAutoStartProbe.verify(localIP: endpoint.local, targetIP: $0,
+                        port: advertised?.port ?? 10930, phoneType: variant == .zontes150D ? .iOS : .android,
+                        package: profile.packageOverride ?? variant.packageName ?? advertised?.package)
                 }
                 let hello = endpoint.shouqu ? (try? ShouquProtocol.hello) : nil
                 return PxcAutoStartProbe.verify(localIP: endpoint.local, targetIP: $0,
@@ -4820,7 +4831,7 @@ extension ReceiverViewController {
     }
 
     private func instrumentAutoStartSection(control: UISwitch) -> SettingsSection {
-        SettingsSection(CWL("仪表自动启动（实验）"), footer: CWL("默认关闭。支持春风 5/6.2 寸、极核、九号、台铃 4.3 寸及首驱 4.3 寸。加入仪表 Wi-Fi 并填好 CarPlay 网络设置后，保持 App 在前台并退出设置，收到仪表应答后自动启动。手动停止后，可重新打开开关以在同一网络重试。"), [
+        SettingsSection(CWL("仪表自动启动（实验）"), footer: CWL("默认关闭。支持的档位会在输出设置显示此开关。加入仪表 Wi-Fi 后，退出设置并保持 App 在前台。收到仪表应答后会自动启动。手动停止后，可重新打开开关以在同一网络重试。"), [
             .control(CWL("检测到仪表后自动启动"), icon: ("bolt.car.fill", .systemOrange), control)
         ])
     }
