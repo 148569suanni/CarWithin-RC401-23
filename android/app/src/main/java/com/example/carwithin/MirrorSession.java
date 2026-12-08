@@ -17,6 +17,21 @@ public final class MirrorSession {
         void stats(String message);
         void finished();
         default void finished(String reason) { finished(); }
+        default void transportLost(String reason) { finished(reason); }
+    }
+    private static final class KcpLinkLost extends IOException {
+        KcpLinkLost() { super("九号七寸 KCP 确认超时"); }
+    }
+    private static boolean isUdpTransportLoss(Exception error) {
+        if (error instanceof SocketException || error instanceof KcpLinkLost) return true;
+        for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof ErrnoException failure) {
+                return failure.errno == OsConstants.ECONNREFUSED || failure.errno == OsConstants.EPIPE ||
+                    failure.errno == OsConstants.ENETDOWN || failure.errno == OsConstants.ENETUNREACH ||
+                    failure.errno == OsConstants.EHOSTUNREACH;
+            }
+        }
+        return false;
     }
     public interface FrameSource {
         boolean draw(Canvas canvas, Paint paint, int frame);
@@ -109,6 +124,7 @@ public final class MirrorSession {
         tailing=pxc;
         MediaCodec codec=null;GpuEncoderSurface gpu=null;Bitmap bitmap=null;FileOutputStream saved=null;
         long[] packets={0},bytes={0};int frames=0,replies=0,counter=0;long lastReply=0;
+        String transportFailure = null;
         try {
             if(stopped)return;
             boolean self=route==null;
@@ -305,7 +321,7 @@ public final class MirrorSession {
                         kcpRef.input(Arrays.copyOf(ack.getData(),ack.getLength()));
                     }
                     kcpRef.update(now);
-                    if(kcpRef.getState()<0)throw new IOException("七寸KCP连接失效，请停止后重新连接仪表");
+                    if(kcpRef.getState()<0)throw new KcpLinkLost();
                 }
                 if(control!=null) {
                     if(now>=nextBeat) {
@@ -345,7 +361,14 @@ public final class MirrorSession {
             }
             listener.log((self?"SELF_TEST_OK":"发送结束")+"：来源更新 "+sourceFrames+" 帧，编码 "+frames+" 帧，封包 "+packets[0]+" 个"+(tcp?"（TCP）":"，RTCP 回应 "+replies+" 次")+
                 (capture==null?"":"，本机视频="+capture.getName()));
-        } catch(Exception e) {if(!stopped)listener.log("会话失败："+e.getClass().getSimpleName()+" / "+e.getMessage());}
+        } catch(Exception e) {
+            if (!stopped) {
+                listener.log("会话失败："+e.getClass().getSimpleName()+" / "+e.getMessage());
+                if (route != null && !tcp && isUdpTransportLoss(e)) {
+                    transportFailure = "九号仪表传输中断：" + e.getMessage();
+                }
+            }
+        }
         finally {
             if(sq!=null){sq.close();shouqu=null;}
             if(kove!=null){kove.close();kove450RR=null;}
@@ -361,7 +384,8 @@ public final class MirrorSession {
             if(bitmap!=null)bitmap.recycle();if(saved!=null)try{saved.close();}catch(IOException ignored){}
             source.close();
             if (thinker != null) thinkerRideBle.awaitClosed();
-            listener.finished();
+            if (transportFailure != null && !stopped) listener.transportLost(transportFailure);
+            else listener.finished();
         }
     }
     private static boolean isTransientJpegSocketError(Exception error) {

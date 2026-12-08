@@ -272,6 +272,7 @@ class ProjectionService : Service() {
     private var browserSizingViewer: String? = null
     private var foreground = false
     private var autoOutput = false
+    private var ninebotRecoveryAttempts = 0
     private var needsVehicleNavigation = false
     private var vehicleNavigationReady = false
     private var canReconnectVehicleWifi = false
@@ -609,6 +610,7 @@ class ProjectionService : Service() {
         if (state.value.testPattern) stopOutput()
         keepRunning()
         autoOutput = withInstrument && state.value.model.isInstrument
+        ninebotRecoveryAttempts = 0
         needsVehicleNavigation = autoOutput && state.value.model.supportsVehicleBle && vehicleBle.state.value.saved != null
         vehicleNavigationReady = false
         canReconnectVehicleWifi = canReconnect
@@ -799,6 +801,25 @@ class ProjectionService : Service() {
                             autoOutput = false
                             endVehicleNavigation()
                         }
+                    }
+                }
+            },
+            onTransportLost = { reason ->
+                main.post {
+                    if (output !== session) return@post
+                    val activeSource = source
+                    val recover = !testPattern && autoOutput && activeSource != null &&
+                        (model == InstrumentModel.NINEBOT_FIVE || model == InstrumentModel.NINEBOT_SEVEN) &&
+                        route == target && ninebotRecoveryAttempts < 5
+                    stopOutput(reason)
+                    if (recover) {
+                        val delayMs = (1000L shl ninebotRecoveryAttempts++).coerceAtMost(8000L)
+                        main.postDelayed({
+                            if (source === activeSource && autoOutput && route == target &&
+                                state.value.model == model && output == null) {
+                                startOutput(false)
+                            }
+                        }, delayMs)
                     }
                 }
             },
