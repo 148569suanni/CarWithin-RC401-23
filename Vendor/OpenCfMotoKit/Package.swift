@@ -50,7 +50,8 @@ let package = Package(
                 "LinkHandlerTests.swift",
                 "LinkNetworkingTests.swift",
                 "LinkPOSIXTransportTests.swift",
-                "ProtocolClientInfoTests.swift"
+                "ProtocolClientInfoTests.swift",
+                "Support"
             ], resources: [.copy("Fixtures")]),
     ]
 )
