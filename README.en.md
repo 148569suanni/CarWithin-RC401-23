@@ -240,7 +240,11 @@ Development and testing contributions: [yiquchangge1](https://github.com/yiqucha
 
 [lnuygah](https://github.com/lnuygah) (Honda NS150GX 2025 adaptation and vehicle testing), [CoolTian20](https://github.com/CoolTian20) (Cyclone RT150E portrait preset), [shado1111w](https://github.com/shado1111w) (ZEEHO AE5i Pro 6.2-inch preset), [xxjtong](https://github.com/xxjtong) (KOVE 800X Hard dashboard source and vehicle testing), [qwer2y](https://github.com/qwer2y) (KOVE 450RR Isle of Man II H.264 adaptation, reconnect recovery, and vehicle testing), [jm9h5z47tm-dev](https://github.com/jm9h5z47tm-dev) (ZEEHO AE4i Pro+ handshake fix and AE6 Pro handlebar controls with vehicle testing).
 
-Leon (adaptation source code for 10 experimental dashboard presets), [XiAn-JackMa](https://github.com/XiAn-JackMa) (volume-button mapping, automatic volume restore, and CFMOTO 150SCF vehicle testing), [JerryFake](https://github.com/JerryFake) (ZXMOTO 820R dashboard adaptation and vehicle testing), [nfx3636245877-dotcom](https://github.com/nfx3636245877-dotcom) (background BMS overlay rendering and vehicle feedback).
+Leon (adaptation source code for 10 experimental dashboard presets), [XiAn-JackMa](https://github.com/XiAn-JackMa) (volume-button mapping, automatic volume restore, and CFMOTO 150SCF vehicle testing), [JerryFake](https://github.com/JerryFake) (ZXMOTO 820R dashboard adaptation and vehicle testing), [nfx3636245877-dotcom](https://github.com/nfx3636245877-dotcom) (background BMS overlay rendering and vehicle feedback, ANT reconnect on foreground).
+
+[kanen321](https://github.com/kanen321) (CFMOTO 800MT-X instrument support, dual-channel keepalive and portrait layout), [silas-zones](https://github.com/silas-zones) (Voge 250RR instrument support and on-bike test-pattern verification), [FANpingan](https://github.com/FANpingan) (Android Honor CarLife adapter connection fix).
+
+[Yont502](https://github.com/Yont502) (ZEEHO AE3/AE3i five-inch profiles and protocol validation), [zhanxin-xu](https://github.com/zhanxin-xu) (Android KOVE 450RR Man Island first generation, EasyConn Bluetooth and full Amap layout), [lzmdps](https://github.com/lzmdps) (Full Amap layout for OPPO Car+ on Android), [zzw757026112-oss](https://github.com/zzw757026112-oss) (iOS 16 startup sequencing reference from CarWithinPro).
 
 ## Check for updates and install a newer version
 

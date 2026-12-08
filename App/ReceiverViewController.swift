@@ -596,7 +596,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         return formatter
     }()
     private var launchedTransportTest = false
-    private enum ProjectionCommand { case start, stop }
+    enum ProjectionCommand { case start, stop }
     private var pendingProjectionCommand: ProjectionCommand?
     #if os(iOS) && !targetEnvironment(macCatalyst)
     private var projectionActivity: (any Sendable)?
@@ -626,10 +626,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
               url.path.isEmpty, url.query == nil, url.fragment == nil,
               url.user == nil, url.password == nil, url.port == nil else { return }
         switch url.host?.lowercased() {
-        case "start": pendingProjectionCommand = .start
-        case "stop": pendingProjectionCommand = .stop
-        default: return
+        case "start": handleProjectionCommand(.start)
+        case "stop": handleProjectionCommand(.stop)
+        default: break
         }
+    }
+
+    func handleProjectionCommand(_ command: ProjectionCommand) {
+        pendingProjectionCommand = command
         runPendingProjectionCommand()
     }
 
@@ -4449,7 +4453,7 @@ extension ReceiverViewController {
                 .guide(CWL("添加打开 App 的操作"), icon: ("app", .systemIndigo),
                        CWL("在 iOS 17 或更高版本上选择「立即运行」。添加「打开 CarWithin」操作并保存。在 iOS 16 上，连接后轻点通知确认运行。")),
                 .guide(CWL("找不到车辆蓝牙时"), icon: ("wifi", .systemBlue),
-                       CWL("如果车辆没有出现在快捷指令的蓝牙列表中，可将触发条件改为「无线局域网」，选择加入自己仪表的 Wi-Fi 时运行。")),
+                       CWL("可将触发条件改为「无线局域网」，选定车辆 Wi-Fi，再添加 CarWithin 的「启动本机 CarPlay」。动作会沿用 App 当前选中的输出档位。")),
                 .externalLink(CWL("打开快捷指令"), icon: ("arrow.up.forward.app", .systemIndigo)) { [weak self] in
                     self?.openShortcutsForBikeLaunch()
                 }
