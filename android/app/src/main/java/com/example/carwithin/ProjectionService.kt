@@ -1012,7 +1012,11 @@ class ProjectionService : Service() {
             val audio = if (navigation) navigationAudio else mediaAudio
             if (pause) audio.pause() else audio.reset()
         }
-        val link = CarLifeLink(this, requestedWidth, requestedHeight, fps)
+        val link = CarLifeLink(this, requestedWidth, requestedHeight, fps).apply {
+            // Xiaomi CarWith announces 4.1 and keeps the media channels closed until the version
+            // handshake; OPPO Car+ keeps the verified 4.0 / open-everything-first behaviour.
+            host?.let { configureHost(it.protocolMinor, it.defersChannels, it.officialDeviceInfo) }
+        }
         private val surfaceDecoder = SurfaceAvcDecoder(main)
         private var instrumentDecoder: H264Decoder? = null
         private var instrumentWaitingForKey = false
