@@ -1,6 +1,482 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "CarLink 会话已结束。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The CarLink session ended."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink 会话已结束。"
+        }
+      }
+    }
+  },
+  "CarLink 投屏会话已建立。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink projection session established."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink 投屏会话已建立。"
+        }
+      }
+    }
+  },
+  "CarLink 直连": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Direct CarLink"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink 直连"
+        }
+      }
+    }
+  },
+  "CarLink 直连启动失败。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Could not start Direct CarLink."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink 直连启动失败。"
+        }
+      }
+    }
+  },
+  "CarLink 直连失败：{1}": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Direct CarLink failed: {1}"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink 直连失败：{1}"
+        }
+      }
+    }
+  },
+  "CarLink 配对码不正确。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The CarLink pairing code is incorrect."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink 配对码不正确。"
+        }
+      }
+    }
+  },
+  "CarLink 配对端口被拒绝（{1}:57209，错误 61）。请确认车机已在当前 Wi-Fi 开启 CarLink。": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink 配对端口被拒绝（{1}:57209，错误 61）。请确认车机已在当前 Wi-Fi 开启 CarLink。"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink pairing port refused the connection ({1}:57209, error 61). Check that CarLink is open on the head unit on this Wi-Fi network."
+        }
+      }
+    }
+  },
+  "CarLink（实验）": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink (Experimental)"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink（实验）"
+        }
+      }
+    }
+  },
+  "Wi-Fi 网关（自动）": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Wi-Fi 网关（自动）"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Wi-Fi Gateway (Automatic)"
+        }
+      }
+    }
+  },
+  "使用车机热点时可以留空。共用路由器时请填写车机 IP。自动取得的网关地址仅用于尝试连接。": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "使用车机热点时可以留空。共用路由器时请填写车机 IP。自动取得的网关地址仅用于尝试连接。"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Leave this blank on the head unit hotspot. Enter the head unit IP when using a shared router. The automatic gateway is only used as a connection target."
+        }
+      }
+    }
+  },
+  "加入车机可访问的 Wi-Fi，打开车机上的 ICCOA CarLink，再启动 CarPlay。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Join Wi-Fi that can reach the head unit, open ICCOA CarLink on the head unit, then start CarPlay."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "加入车机可访问的 Wi-Fi，打开车机上的 ICCOA CarLink，再启动 CarPlay。"
+        }
+      }
+    }
+  },
+  "当前构建未包含 CarLink 直连组件。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This build does not include Direct CarLink."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "当前构建未包含 CarLink 直连组件。"
+        }
+      }
+    }
+  },
+  "无法打开 CarLink 配对存储。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Could not open the CarLink pairing store."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "无法打开 CarLink 配对存储。"
+        }
+      }
+    }
+  },
+  "替换 CarLink 配对": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Replace CarLink Pairing"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "替换 CarLink 配对"
+        }
+      }
+    }
+  },
+  "未取得 IPv4 地址": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "未取得 IPv4 地址"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No IPv4 address"
+        }
+      }
+    }
+  },
+  "未找到当前 Wi-Fi 的 IPv4 网关，请手动填写车机 IP。": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "未找到当前 Wi-Fi 的 IPv4 网关，请手动填写车机 IP。"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No IPv4 gateway was found for this Wi-Fi network. Enter the head unit IP manually."
+        }
+      }
+    }
+  },
+  "正在协商 CarLink 投屏…": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Negotiating CarLink projection…"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在协商 CarLink 投屏…"
+        }
+      }
+    }
+  },
+  "正在连接 CarLink 车机…": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connecting to the CarLink head unit…"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在连接 CarLink 车机…"
+        }
+      }
+    }
+  },
+  "正在连接 CarLink 配对端口（{1}:57209）…": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在连接 CarLink 配对端口（{1}:57209）…"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connecting to the CarLink pairing port ({1}:57209)…"
+        }
+      }
+    }
+  },
+  "画面和触控通过 CarLink 传输。声音由 iPhone 或车机蓝牙播放。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink carries video and touch. Audio plays on iPhone or through the head unit’s Bluetooth."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "画面和触控通过 CarLink 传输。声音由 iPhone 或车机蓝牙播放。"
+        }
+      }
+    }
+  },
+  "留空使用 Wi-Fi 网关": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "留空使用 Wi-Fi 网关"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Use Wi-Fi gateway if blank"
+        }
+      }
+    }
+  },
+  "请先加入 CarLink 车机可访问的 Wi-Fi。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Join a Wi-Fi network that can reach the CarLink head unit."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "请先加入 CarLink 车机可访问的 Wi-Fi。"
+        }
+      }
+    }
+  },
+  "请输入 CarLink 车机的 IPv4 地址。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Enter the IPv4 address of the CarLink head unit."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "请输入 CarLink 车机的 IPv4 地址。"
+        }
+      }
+    }
+  },
+  "车机请求替换此前保存的配对。请核对车机后再确认。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The head unit requested to replace a saved pairing. Verify the head unit before continuing."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "车机请求替换此前保存的配对。请核对车机后再确认。"
+        }
+      }
+    }
+  },
+  "输入 CarLink 配对码": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Enter CarLink Pairing Code"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "输入 CarLink 配对码"
+        }
+      }
+    }
+  },
+  "输入车机屏幕上显示的六位数字。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Enter the six-digit code shown on the head unit."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "输入车机屏幕上显示的六位数字。"
+        }
+      }
+    }
+  },
+  "连接 CarLink 超时（{1}:57209）。请核对当前 Wi-Fi 和车机 IP。": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "连接 CarLink 超时（{1}:57209）。请核对当前 Wi-Fi 和车机 IP。"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "CarLink connection timed out ({1}:57209). Check the Wi-Fi network and the head unit IP."
+        }
+      }
+    }
+  },
+  "连接地址": {
+    "extractionState": "manual",
+    "localizations": {
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "连接地址"
+        }
+      },
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connection Address"
+        }
+      }
+    }
+  },
   "网络或仪表设置已改变，请重新启动 CarPlay。": {
     "extractionState": "manual",
     "localizations": {

@@ -99,6 +99,11 @@ code += '    func checkBrands() {\n' + brands + '''
             precondition(defaults.integer(forKey: "headUnitOutputV2") == id)
             precondition(HeadUnitOutput.menuOrder.filter { $0 == expected }.count == 1)
         }
+        defaults.set(201, forKey: "headUnitOutputV2")
+        restore()
+        precondition(outputMode == .carLinkDirect && outputMode.rawValue == 201)
+        persistSelection()
+        precondition(defaults.integer(forKey: "headUnitOutputV2") == 201)
         checkBrands()
         precondition(HeadUnitOutput.zxmoto820r.eylink && !HeadUnitOutput.zxmoto25.eylink && !HeadUnitOutput.zxmoto26.eylink)
         precondition(HeadUnitOutput.kove450RR.motorcycleProfile?.transport == .erya)
