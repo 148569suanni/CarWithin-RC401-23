@@ -24847,18 +24847,18 @@
         }
       }
     },
-    "默认关闭。支持春风 5/6.2 寸、极核、九号、台铃 4.3 寸及首驱 4.3 寸。加入仪表 Wi-Fi 并填好 CarPlay 网络设置后，保持 App 在前台并退出设置，收到仪表应答后自动启动。手动停止后，可重新打开开关以在同一网络重试。" : {
+    "默认关闭。支持的档位会在输出设置显示此开关。加入仪表 Wi-Fi 后，退出设置并保持 App 在前台。收到仪表应答后会自动启动。手动停止后，可重新打开开关以在同一网络重试。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off by default. Supports CFMOTO 5/6.2-inch, ZEEHO, Ninebot, Tailing 4.3-inch and Shouqu 4.3-inch. Join the instrument Wi-Fi and configure CarPlay, then leave Settings and keep the app in the foreground. A valid instrument reply starts CarPlay. Toggle this option to retry on the same network after stopping manually."
+            "value" : "Off by default. This switch appears in Output Settings for supported profiles. Join the instrument Wi-Fi, exit Settings, and keep the app in the foreground. Projection starts after the instrument responds. After stopping manually, turn the switch off and on to retry on the same network."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默认关闭。支持春风 5/6.2 寸、极核、九号、台铃 4.3 寸及首驱 4.3 寸。加入仪表 Wi-Fi 并填好 CarPlay 网络设置后，保持 App 在前台并退出设置，收到仪表应答后自动启动。手动停止后，可重新打开开关以在同一网络重试。"
+            "value" : "默认关闭。支持的档位会在输出设置显示此开关。加入仪表 Wi-Fi 后，退出设置并保持 App 在前台。收到仪表应答后会自动启动。手动停止后，可重新打开开关以在同一网络重试。"
           }
         }
       }

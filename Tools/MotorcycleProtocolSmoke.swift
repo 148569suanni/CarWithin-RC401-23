@@ -87,6 +87,10 @@ final class ThinkerRideBLE {
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E, .ufr150vvl, .zontes150D], "PXC package override limited to the designated profiles")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.cfmoto800MTX, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .kove800XEasyConn, .voge250RR, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D],
                    "only known profiles use nonstandard PXC variants")
+        try expect(MotorcycleProfile.cfmoto700MT.autoStartPxcProfile != nil
+                   && MotorcycleProfile.benelli552X2025.autoStartPxcProfile == nil
+                   && MotorcycleProfile.kove450RR.autoStartPxcProfile == nil,
+                   "automatic start is only offered for supported EasyConn probes")
         let voge = MotorcycleProfile.voge250RR
         try expect(voge.transport == .easyConn && voge.pxcProfile.pxcVariant == .voge250RR
                    && voge.width == 800 && voge.height == 480, "250RR uses its own PXC profile")

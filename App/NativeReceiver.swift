@@ -111,7 +111,7 @@ final class NativeReceiver {
     private var discoveryService: NetService?
     var onLog: ((String) -> Void)?
     var onListening: ((UInt16) -> Void)?
-    var onControlConnected: (() -> Void)?
+    var onControlVerified: (() -> Void)?
     var onVideo: ((Data, VideoCodec) -> Void)?
     var onProjectionVideoReady: (() -> Void)?
     var onFirstBrowserVideo: (() -> Void)?
@@ -463,7 +463,6 @@ final class NativeReceiver {
                     switch update {
                     case .ready:
                         self.log(CWL("收到控制连接"))
-                        DispatchQueue.main.async { [weak self] in self?.onControlConnected?() }
                         self.receive(connection, id: id, state: state, configuration: configuration, identity: identity)
                     case .failed, .cancelled:
                         if self.usesKoveVideoLifecycle { self.closeMediaSession(id: id, state: state) }
@@ -717,6 +716,11 @@ final class NativeReceiver {
                             state.cipher = ControlCipher(readKey: keys.read, writeKey: keys.write)
                             input = state.parser.takeBufferedData()
                             self.log(CWL("Pair-Verify 已通过，已启用加密控制"))
+                            let run = self.generation
+                            DispatchQueue.main.async { [weak self] in
+                                guard let self, self.generation == run else { return }
+                                self.onControlVerified?()
+                            }
                         }
                     }
                 }

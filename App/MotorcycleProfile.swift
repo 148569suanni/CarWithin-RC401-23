@@ -171,6 +171,11 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .zontes368G || self == .zontes703RR || self == .kove800X { text += "\n" + CWL("上游仍有部分功能或车型兼容性未确认，车把控制尚未接入。") }
         return text
     }
+    var autoStartPxcProfile: CfmotoProfile? {
+        guard transport == .easyConn else { return nil }
+        let profile = pxcProfile
+        return profile.pxcVariant == .easyConnLegacy ? nil : profile
+    }
     var pxcProfile: CfmotoProfile {
         if self == .zontes150D {
             return .init(width: width, height: height, fps: 30, bitrate: 3_500_000, label: title,
