@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.1.0)
 
 CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarPlay directly on your iPhone for navigation and music, or send the display to a head unit, tablet, computer, or another phone on the local network. A receiving browser can send touch input back to CarPlay.
 
@@ -14,9 +14,9 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 
 ### iPhone / iPad
 
-[Download iOS 1.0.11 (build 23)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
+[Download iOS 1.1.0 (build 24)](https://github.com/xmz28/CarWithin/releases/tag/v1.1.0)
 
-- Under Assets, download `CarWithin-1.0.11-unsigned.ipa`, then sign and install it with your usual sideloading tool. To update an existing installation, reuse the same bundle ID and a compatible signing configuration.
+- Under Assets, download `CarWithin-1.1.0-unsigned.ipa`, then sign and install it with your usual sideloading tool. To update an existing installation, reuse the same bundle ID and a compatible signing configuration.
 - Requires iOS/iPadOS 16.0 or later on arm64. On-device CarPlay, audio, and background behavior are not fully tested on iOS 16.x. CarWithin uses private iOS interfaces, so compatibility may need to be rechecked after an OS update.
 
 ### Android
@@ -25,6 +25,15 @@ CarWithin runs CarPlay on the same iPhone that generates its interface. Use CarP
 
 - Requires Android 8.0 or later. Running CarLife on the same phone requires a compatible CarLife component.
 - If you already have the public build installed, go to Settings → About → Check for updates.
+
+## 1.1.0 Updates
+
+- Start or stop CarPlay directly from Shortcuts. Fixed the overlay left behind when closing Picture in Picture.
+- Added experimental CFMOTO 800MT-X, Voge 250RR, and direct CarLink output. Expanded dashboard auto-start.
+- Improved CarPlay startup and ANT reconnection, and reduced the download size.
+
+<details>
+<summary>Previous releases</summary>
 
 ## What’s new in iOS 1.0.11
 
@@ -50,9 +59,6 @@ See [source builds and MFi identity](SOURCE-BUILD.md#ios) for development.
 - Added a KOVE 800X Hard profile with 592×800 portrait H.264 output. The contributor confirmed projection on a vehicle with the public iOS release.
 - Updated Shouqu recovery and experimental profiles. Vehicle testing is still pending.
 - Improved first-frame recovery and ANT data reconnection. First-frame compatibility passed on a newer iPhone. Older iPhones and ANT hardware still need testing.
-
-<details>
-<summary>Earlier changes (1.0.5–1.0.8)</summary>
 
 ## What’s new in 1.0.8
 

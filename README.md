@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文**
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.1.0)
 
 CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可以直接在 iPhone 上用导航、音乐等 CarPlay 应用，也可以把画面送到同一局域网的车机浏览器、平板、电脑或另一台手机。浏览器接收支持触控回传。
 
@@ -14,9 +14,9 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 
 ### iPhone / iPad
 
-[下载 iOS 1.0.11（构建 23）](https://github.com/xmz28/CarWithin/releases/tag/v1.0.11)
+[下载 iOS 1.1.0（构建 24）](https://github.com/xmz28/CarWithin/releases/tag/v1.1.0)
 
-- 在发布页的 Assets 下载 `CarWithin-1.0.11-unsigned.ipa`，用你原来的侧载工具签名并安装。覆盖更新时，请沿用原来的 Bundle ID 和兼容的签名配置。
+- 在发布页的 Assets 下载 `CarWithin-1.1.0-unsigned.ipa`，用你原来的侧载工具签名并安装。覆盖更新时，请沿用原来的 Bundle ID 和兼容的签名配置。
 - 最低安装要求为 iOS/iPadOS 16.0（arm64）。iOS 16.x 上的本机 CarPlay、声音和后台行为尚未全面实测。CarWithin 使用 iOS 私有接口，系统更新后可能需要重新验证兼容性。
 
 ### Android
@@ -25,6 +25,15 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 
 - 最低支持 Android 8.0。同机 CarLife 需要兼容的车联组件。
 - 已安装公开版的用户可在「设置 → 关于 → 检查更新」升级。
+
+## 1.1.0 更新
+
+- 快捷指令可直接启动或停止 CarPlay，修复关闭画中画后的残影。
+- 新增春风 800MT-X、无极 250RR 和 CarLink 直连实验档，扩展仪表自动启动。
+- 改善 CarPlay 启动和 ANT 重连，并缩小安装包。
+
+<details>
+<summary>历史版本更新</summary>
 
 ## 1.0.11 更新
 
@@ -51,9 +60,6 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 - **凯越 800X 硬汉**：新增 592×800 竖屏 H.264 预设。贡献者已用公开版复测出画。
 - **首驱仪表**：调整 4.3 寸回连，5 寸提供 H.264 和 JPEG 实验档，6.2 寸按上报尺寸协商。仍待实车复测。
 - 改善本机 CarPlay 首帧恢复与 ANT 实时数据重连。新版 iPhone 首帧兼容性已验证，旧 iPhone 和 ANT 实板仍待测试。
-
-<details>
-<summary>旧版更新记录（1.0.5–1.0.8）</summary>
 
 ## 1.0.8 更新
 
