@@ -244,7 +244,7 @@ Leon (adaptation source code for 10 experimental dashboard presets), [XiAn-JackM
 
 [kanen321](https://github.com/kanen321) (CFMOTO 800MT-X instrument support, dual-channel keepalive and portrait layout), [silas-zones](https://github.com/silas-zones) (Voge 250RR instrument support and on-bike test-pattern verification), [FANpingan](https://github.com/FANpingan) (Android Honor CarLife adapter connection fix).
 
-[502134796](https://github.com/502134796) (ZEEHO AE3/AE3i five-inch profiles and protocol validation), [zhanxin-xu](https://github.com/zhanxin-xu) (Android KOVE 450RR Man Island first generation, EasyConn Bluetooth and full Amap layout), [lzmdps](https://github.com/lzmdps) (Full Amap layout for OPPO Car+ on Android), [zzw757026112-oss](https://github.com/zzw757026112-oss) (iOS 16 startup sequencing reference from CarWithinPro).
+[Yont502](https://github.com/Yont502) (ZEEHO AE3/AE3i five-inch profiles and protocol validation), [zhanxin-xu](https://github.com/zhanxin-xu) (Android KOVE 450RR Man Island first generation, EasyConn Bluetooth and full Amap layout), [lzmdps](https://github.com/lzmdps) (Full Amap layout for OPPO Car+ on Android), [zzw757026112-oss](https://github.com/zzw757026112-oss) (iOS 16 startup sequencing reference from CarWithinPro).
 
 ## Check for updates and install a newer version
 
