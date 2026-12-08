@@ -151,6 +151,7 @@ Vehicle presets marked **Experimental** need an on-dashboard video test or have 
 ## Other output methods
 
 - **Wireless CarLife.** For compatible head units, connect the head unit and iPhone to the same Wi-Fi. Select CarLife in CarWithin, open CarLife on the head unit, then start CarPlay. CarWithin can discover the head unit or use an IP address you enter. CarLife carries video and touch input, with H.264 up to 1080p at 30 FPS. Audio can play through the head unit's Bluetooth connection.
+- **CarLink (experimental).** Optional direct output for head units that expose an ICCOA CarLink session on the current Wi-Fi network. Sustained video and touch input still require vehicle testing. [Setup and build instructions](docs/carlink-direct.md)
 - **AirPlay (experimental).** Select AirPlay and start CarPlay. When the display is ready, use the AirPlay picker on the main screen to select a video receiver on the same network. AirPlay video is buffered. Touch input stays on the iPhone, and audio follows the iPhone or head unit Bluetooth route.
 
 Fixed display sizes support common landscape and portrait aspect ratios.

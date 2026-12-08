@@ -38,6 +38,11 @@ The separate oxp-clink executable is from OpenXPlay-Stream, copyright 2026 OpenX
 licensed AGPL-3.0-only. It is not bundled into the iOS app.
 https://github.com/OpenXPlay/OpenXPlay-Stream
 
+Optional CarLink direct builds link oxp-clink, oxp-core and oxp-media from
+OpenXPlay-Stream at 5bedbd0713d6262c6f58cdbb75e31c2aaca2b598, licensed AGPL-3.0-only.
+Tools/build_carlink_direct.sh retrieves that source and applies the Darwin socket
+adjustment. See docs/carlink-direct.md for the corresponding build instructions.
+
 App/TailingProtocol.swift, TailingSocket.swift, TailingIdentity.swift,
 TailingConnection.swift and TailingH264Decoder.swift adapt xmz28's Ninebot Pro iOS
 implementation (NinebotPro/Networking/Tailing*.swift and Media/H264Decoder.swift).

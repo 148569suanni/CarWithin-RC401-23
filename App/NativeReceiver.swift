@@ -94,9 +94,12 @@ final class NativeReceiver {
     var onTailingState: ((String) -> Void)?
     private let zxmoto = ZxMotoOutput()
     var onZxMotoState: ((String) -> Void)?
+    private lazy var carLinkDirect = CarLinkDirect(queue: queue)
     private lazy var carLink = CarLinkRelay(queue: queue)
     var onCarLifeState: ((String) -> Void)?
     var onCarLinkState: ((String) -> Void)?
+    var onCarLinkPairing: ((CarLinkDirect.PairingRequest, UUID) -> Void)?
+    var onCarLinkPairingEnded: (() -> Void)?
     /// Main thread: the primary browser's screen changed.
     var onBrowserDisplay: ((BrowserDisplay?, UUID?) -> Void)?
     /// Main thread: a browser keeps hitching.
@@ -354,6 +357,24 @@ final class NativeReceiver {
                 self.carLife.start(targetAddress: configuration.carLifeAddress, width: configuration.width,
                                    height: configuration.height, fps: configuration.maxFPS)
             }
+            if let address = configuration.carLinkHeadUnitAddress, let localIP = ReceiverConfiguration.wifiIPv4Address() {
+                self.carLinkDirect.onState = { [weak self] status in
+                    self?.log(status)
+                    DispatchQueue.main.async { [weak self] in self?.onCarLinkState?(status) }
+                }
+                self.carLinkDirect.onPairing = { [weak self] request, id in
+                    DispatchQueue.main.async { [weak self] in self?.onCarLinkPairing?(request, id) }
+                }
+                self.carLinkDirect.onPairingEnded = { [weak self] in
+                    DispatchQueue.main.async { [weak self] in self?.onCarLinkPairingEnded?() }
+                }
+                self.carLinkDirect.onTouches = { [weak self] in self?.touches(source: "carlink-direct", $0) }
+                self.carLinkDirect.onControl = { [weak self] in self?.press($0) }
+                self.carLinkDirect.onKeyframe = { [weak self] in self?.requestKeyFrame(reason: CWL("CarLink 直连")) }
+                self.carLinkDirect.start(headUnit: address, localIP: localIP, fps: configuration.maxFPS)
+            } else if configuration.carLinkHeadUnitAddress != nil {
+                DispatchQueue.main.async { [weak self] in self?.onCarLinkState?(CWL("请先加入 CarLink 车机可访问的 Wi-Fi。")) }
+            }
             if let address = configuration.carLinkRelayAddress {
                 self.carLink.onState = { [weak self] status in
                     self?.log(status)
@@ -473,6 +494,10 @@ final class NativeReceiver {
         log(message); stopOnQueue()
         DispatchQueue.main.async { [weak self] in self?.onFailure?() }
     }
+    func replyToCarLinkPairing(_ value: String, request: UUID) {
+        queue.async { [weak self] in self?.carLinkDirect.reply(value, to: request) }
+    }
+
     func stop() { queue.async { [weak self] in self?.stopOnQueue() } }
     private var activeMedia: CarPlayMediaSession? { sessions.values.first(where: { $0.media != nil })?.media }
     /// All fingers currently held by `source` (normalized 0…1); an empty list releases them.
@@ -634,6 +659,7 @@ final class NativeReceiver {
         tailing.stop()
         tailingSeven.stop()
         zxmoto.stop()
+        carLinkDirect.stop()
         carLink.stop()
         #if DEBUG
         diagnosticStarted = ProcessInfo.processInfo.systemUptime
@@ -827,6 +853,7 @@ final class NativeReceiver {
                     if configuration.tailingSevenAddress != nil { self.tailingSeven.append(data, codec: codec) }
                     if configuration.zxmotoAddress != nil { self.zxmoto.append(data, codec: codec, keyframe: keyframe) }
                     if configuration.carLifeEnabled { self.carLife.append(data, codec: codec) }
+                    if configuration.carLinkHeadUnitAddress != nil { self.carLinkDirect.append(data, codec: codec) }
                     if configuration.carLinkRelayAddress != nil { self.carLink.append(data, codec: codec) }
                     guard self.localVideoEnabled else { return }
                     if self.localSkipping {
