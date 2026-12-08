@@ -52,6 +52,7 @@ BMS 继续仅读取数据。本版完善部分设备的保护、告警及 MOS �
 | 设备或功能 | 验证范围 |
 |---|---|
 | OPPO PHB110，Android 16 | 已验证本机 CarLife 出画与触控 |
+| 荣耀 PPG-AN00，Android 17 + 独立百度 CarLife+ 8.6.7 | 已验证本机 CarLife 出画；荣耀内置 `com.baidu.carlife.honor` 是无线转换盒端，不能作为同机宿主 |
 | 九号 KZ110 5 寸 | 已验证 OPPO 同机 CarLife 到仪表出画 |
 | 九号 4.3 寸 | Redmi K30 5G（Android 13）与一台实车已验证配对、自动唤醒与投屏 |
 | 九号 7 寸 | 实验模式，待对应仪表验证 |

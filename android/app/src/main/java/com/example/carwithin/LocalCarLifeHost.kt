@@ -45,6 +45,8 @@ internal enum class LocalCarLifeHost(val title: String, private val packageName:
     }
 
     companion object {
+        private const val HONOR_CARLIFE_ADAPTER = "com.baidu.carlife.honor"
+
         @Suppress("DEPRECATION")
         fun installed(activity: Activity): List<LocalCarLifeHost> = installed { name ->
             try {
@@ -58,6 +60,9 @@ internal enum class LocalCarLifeHost(val title: String, private val packageName:
         fun installed(hasPackage: (String) -> Boolean): List<LocalCarLifeHost> = entries.filter {
             hasPackage(it.packageName) && (it != VIVO_JOVI || hasPackage("com.baidu.carlife.vivo"))
         }
+
+        fun honorAdapterNeedsSeparateHost(hasPackage: (String) -> Boolean): Boolean =
+            hasPackage(HONOR_CARLIFE_ADAPTER) && installed(hasPackage).isEmpty()
 
         fun resolve(preferred: LocalCarLifeHost?, available: List<LocalCarLifeHost>): LocalCarLifeHost? =
             preferred?.takeIf { it in available } ?: available.firstOrNull()
