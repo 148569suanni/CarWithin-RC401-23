@@ -48,7 +48,12 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     HONDA_NWG150("本田 NWG150 7 寸（实验）", StreamProfile.easyConn(1024, 608, 30, 4000000, StreamProfile.Transport.NS150LA_TCP)),
     ZEEHO_AE3("极核 AE3 / AE3i 5 寸（实验）", StreamProfile.zeehoAe3()),
     KOVE_450R("凯越 450R（曼岛一代）（实验）", StreamProfile.kove450R(), byteCatBLE = false),
-    CFMOTO_800MTX("春风 800MT-X（实验）", StreamProfile.easyConn(448, 736, 30, 3500000, StreamProfile.Transport.CFMOTO_800MTX_TCP));
+    CFMOTO_800MTX("春风 800MT-X（实验）", StreamProfile.easyConn(448, 736, 30, 3500000, StreamProfile.Transport.CFMOTO_800MTX_TCP)),
+    ZEEHO_AE6("极核 AE6 系列 6.2 寸（实验）", StreamProfile.zeehoAe4i()),
+    QJ_SAISA_450("钱江赛 450／骁 650（实验）", StreamProfile.zeehoSePlus()),
+    BENELLI_552X_2024("贝纳利 552X 24 款（实验）", StreamProfile.easyConn(800, 480, 30, 3500000)),
+    KOVE_450_RALLY("凯越 450 Rally（实验）", StreamProfile.thinkerRide(1280, 640)),
+    KOVE_800X("凯越 800X（实验）", StreamProfile.thinkerRide(600, 1024));
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
@@ -68,18 +73,19 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         NINEBOT_FIVE -> DeviceCatalog.ninebotFiveCandidate(name)
         NINEBOT_SEVEN -> name?.matches(Regex("DIRECT-[A-Za-z0-9]{8}")) == true
         TAILING -> DeviceCatalog.tailingCandidate(name)
-        ZEEHO, ZEEHO_AE5I, ZEEHO_AE4I, ZEEHO_AE3, ZEEHO_SEPLUS, ZEEHO_AE2 -> DeviceCatalog.zeehoCandidate(name)
+        ZEEHO, ZEEHO_AE5I, ZEEHO_AE4I, ZEEHO_AE3, ZEEHO_AE6, ZEEHO_SEPLUS, ZEEHO_AE2, QJ_SAISA_450 ->
+            DeviceCatalog.zeehoCandidate(name)
         SHOUQU_FIVE -> DeviceCatalog.shouquCandidate(name) ||
             name?.matches(Regex("(?i)(?:DIRECT-)?SQ_[0-9A-F]{4,16}")) == true
         SHOUQU_43, SHOUQU_FIVE_JPEG, SHOUQU_62 -> DeviceCatalog.shouquCandidate(name)
-        KOVE_625X, KOVE_450R, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
+        KOVE_625X, KOVE_450R, KOVE_450_RALLY, KOVE_800X, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
         HONDA_NS150LA, HONDA_NS150GX -> name?.startsWith("DIRECT-go-SDH-", ignoreCase = true) == true
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
         HONDA_NWG150 -> name?.matches(Regex("(?i)(?:DIRECT-go-)?NWG150-[A-Za-z0-9]{6}")) == true
         ZONGSHEN_RT150E -> name?.startsWith("ZS_", ignoreCase = true) == true
         CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_800MTX, CFMOTO_675SRR, CFMOTO_500SR ->
             name?.matches(Regex("(?i)(?:DIRECT-)?CFMOTO[-_][A-Za-z0-9-]+")) == true
-        BENELLI_TRK, VOGE_DS800X, VOGE_SR150C, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1 -> false
+        BENELLI_TRK, BENELLI_552X_2024, VOGE_DS800X, VOGE_SR150C, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1 -> false
         BROWSER -> false
         else -> DeviceCatalog.ninebotCandidate(name)
     }

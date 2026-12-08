@@ -77,7 +77,10 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         return new StreamProfile(640,352,30,4194304,0,Scale.FIT,Codec.H264,80,Transport.EASYCONN_BLE_TCP);
     }
     public static StreamProfile kove450R(){
-        return new StreamProfile(1280, 640, 30, 1280 * 640 * 3, 0, Scale.FIT, Codec.H264, 80, Transport.THINKERRIDE_TCP);
+        return thinkerRide(1280, 640);
+    }
+    public static StreamProfile thinkerRide(int width, int height){
+        return new StreamProfile(width, height, 30, width * height * 3, 0, Scale.FIT, Codec.H264, 80, Transport.THINKERRIDE_TCP);
     }
     public static StreamProfile kove800XHard(){
         return new StreamProfile(592,800,30,2500000,0,Scale.FIT,Codec.H264,80,Transport.KOVE_800X_EY_TCP);
