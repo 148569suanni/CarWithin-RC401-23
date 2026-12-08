@@ -95,19 +95,32 @@ class CarLifeDeferredChannelTest {
 
     @Test
     fun retryWhenCommandPortAppearsLaterSucceedsWithoutSpuriousClose() {
-        // 第一次尝试 CMD 都连不上；600ms 后端口全部就绪，重试应当接上。
-        Thread {
-            Thread.sleep(2500)
-            runCatching { acceptAndCount(listen(CMD_PORT)) }
-            LATER_PORTS.forEach { runCatching { listen(it) } }
-        }.also { it.isDaemon = true; it.start() }
-
         val link = link()
-        link.connect(8000)
+        val worker = Thread { link.connect(8000) }.also { it.isDaemon = true; it.start() }
+        try {
+            // 首次尝试时 CMD 尚未监听，其余通道先于 CMD 就绪。
+            Thread.sleep(2500)
+            LATER_PORTS.forEach { listen(it) }
+            val server = listen(CMD_PORT).apply { soTimeout = 5000 }
+            server.accept().use { client ->
+                client.soTimeout = 2000
+                val input = DataInputStream(client.getInputStream())
+                val length = input.readUnsignedShort()
+                input.readUnsignedShort()
+                assertEquals("重试应发送版本协商", MSG_VERSION, input.readInt())
+                input.readFully(ByteArray(length))
 
-        assertTrue("重试后应当连满七通道，实际状态：$states", states.any { it.contains("七个通道全部连通") })
-        assertTrue("重试成功时不应上报会话结束，实际：$closes", closes.isEmpty())
-        assertEquals("只有真正连上的那轮协商", 1, versions.get())
+                worker.join(3000)
+                assertFalse("连接线程应已返回", worker.isAlive)
+                assertTrue("重试后应当连满七通道，实际状态：$states", states.any { it.contains("七个通道全部连通") })
+                assertTrue("重试成功时不应上报会话结束，实际：$closes", closes.isEmpty())
+                link.stop()
+                assertEquals("只有真正连上的那轮协商", -1, input.read())
+            }
+        } finally {
+            link.stop()
+            worker.join(3000)
+        }
     }
 
     @Test

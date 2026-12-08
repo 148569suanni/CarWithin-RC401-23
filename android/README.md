@@ -6,9 +6,9 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 ## 下载与安装
 
-当前公开版本为 **1.0.10（构建 5）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。本次在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.10/CarWithin-Android-1.0.10.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.10)
+当前公开版本为 **1.0.11（构建 6）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。本次在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.11/CarWithin-Android-1.0.11.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.11)
 
-已安装 1.0.9 的用户可从「设置 → 关于 → 检查更新」升级，也可以下载本页 APK 覆盖安装。应用支持检查独立 Android Release 和含 Android 清单的双端 Release。点「下载 APK」会打开浏览器，再由 Android 确认安装。
+已安装公开版的用户可从「设置 → 关于 → 检查更新」升级，也可以下载本页 APK 覆盖安装。应用支持检查独立 Android Release 和含 Android 清单的双端 Release。点「下载 APK」会打开浏览器，再由 Android 确认安装。
 
 ## 开始使用
 
@@ -21,6 +21,13 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 在「输出设置 → 显示区域」可以按仪表型号调整四边留白、预览并恢复默认。
 
+### Android 1.0.11 新增实验档
+
+- 本田 NWG150 七寸、极核 AE3／AE3i 五寸（1600×770）、春风 800MT-X 竖屏。
+- 凯越 450RR 曼岛一代（亿连 BLE）和凯越 450R 曼岛一代（ThinkerRide）。请按具体车型和仪表协议选择，两个档位分别保留。
+
+高德完整地图位于「设置 → CarLife」，按需开启。仪表出画和触控表现取决于手机车联组件和仪表固件。
+
 ### Android 1.0.10 新增实验档
 
 - 本田 NS150LA、NS150GX（25 款）、NS125LA 5 寸 TFT，赛科龙 RT150E。
@@ -30,7 +37,7 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 先选对应仪表档位。使用车机热点的车型，在手机 Wi-Fi 设置加入本车热点后，回到输出设置选择「使用当前 Wi-Fi 热点（AP）」。使用 WLAN 直连的车型，在仪表开启互联后扫描后从列表核对名称和 MAC。画面是否可用取决于仪表固件和实际连接方式。
 
-BMS 继续仅读取数据。本版完善部分设备的保护、告警及 MOS 状态，补充旧款嘉佰达读取兼容，并支持从骑行记录导出电压 CSV。
+BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS 状态，补充旧款嘉佰达读取兼容，并支持从骑行记录导出电压 CSV。
 
 ### 九号 4.3 寸蓝牙配对
 
@@ -60,7 +67,7 @@ BMS 继续仅读取数据。本版完善部分设备的保护、告警及 MOS �
 
 ## 从源码构建
 
-复现公开 APK 时，从 `android-v1.0.10` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.0.10/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.10/CarWithin-Android-1.0.10-source.zip)
+复现公开 APK 时，从 `android-v1.0.11` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.0.11/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.11/CarWithin-Android-1.0.11-source.zip)
 
 ```powershell
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug
@@ -68,4 +75,4 @@ BMS 继续仅读取数据。本版完善部分设备的保护、告警及 MOS �
 
 Linux 或 macOS 使用 ./gradlew，参数相同。Debug APK 位于 app/build/outputs/apk/debug/。正式发行包使用发布者自己的发行签名；应用版本和构建号定义在 app/build.gradle.kts。
 
-代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.0.10/android/THIRD_PARTY_NOTICES.md)。
+代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.0.11/android/THIRD_PARTY_NOTICES.md)。
