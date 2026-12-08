@@ -450,17 +450,13 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         } else if let connectedAt,now-connectedAt>15{failConnection("BMS 服务发现或连接超时");return}
         poll();onChange?()
     }
-    private func writeType(for writer: CBCharacteristic) -> CBCharacteristicWriteType {
-        if selectedFamily == .ant, writer.properties.contains(.writeWithoutResponse) { return .withoutResponse }
-        return writer.properties.contains(.write) ? .withResponse : .withoutResponse
-    }
     private func poll() {
         guard enabled,let item=peripheral,item.state == .connected,reader?.isNotifying==true,let writer,
               sendQueue.isEmpty,!writePending else{return}
         let now=ProcessInfo.processInfo.systemUptime
         guard let frame=parser.nextRequest(now:now) else{return}
         guard parser.permitsRequest(frame) else{failConnection("已阻止非读取命令");return}
-        let type=writeType(for: writer)
+        let type: CBCharacteristicWriteType = writer.properties.contains(.write) ? .withResponse : .withoutResponse
         let maximum=item.maximumWriteValueLength(for:type)
         guard maximum>0 else{failConnection("BMS 写入长度不可用");return}
         sendQueue=stride(from:0,to:frame.count,by:maximum).map{frame.subdata(in:$0..<min($0+maximum,frame.count))}
@@ -468,7 +464,7 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
     }
     private func pumpWrites() {
         guard enabled,let item=peripheral,item.state == .connected,let writer,!writePending else{return}
-        let type=writeType(for: writer)
+        let type: CBCharacteristicWriteType = writer.properties.contains(.write) ? .withResponse : .withoutResponse
         while !sendQueue.isEmpty {
             if type == .withoutResponse && !item.canSendWriteWithoutResponse{return}
             let part=sendQueue.removeFirst();writePending=type == .withResponse
@@ -484,9 +480,7 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
         parser=BMSReadOnlyProtocol(family:.ant)
         previous?.delegate=nil
         if let previous,previous.state != .disconnected {
-            // Only wait for didDisconnectPeripheral when already connected; cancelling a
-            // .connecting peripheral on iOS may never fire didDisconnectPeripheral.
-            if selectedFamily != .ant || previous.state == .connected { disconnecting[previous.identifier] = ProcessInfo.processInfo.systemUptime }
+            disconnecting[previous.identifier] = ProcessInfo.processInfo.systemUptime
             central?.cancelPeripheralConnection(previous)
         }
     }
