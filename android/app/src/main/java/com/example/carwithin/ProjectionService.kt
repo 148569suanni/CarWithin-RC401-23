@@ -1046,12 +1046,31 @@ class ProjectionService : Service() {
         super.onDestroy()
     }
 
+    private fun carWithPhysicalOutput(): android.media.AudioDeviceInfo? {
+        val audio = getSystemService(android.media.AudioManager::class.java)
+        val outputs = audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+        val externalTypes = setOf(
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+        )
+        return outputs.firstOrNull { it.type in externalTypes }
+            ?: outputs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    }
+
     private inner class CarLifeSession(fps: Int, requestedWidth: Int, requestedHeight: Int, wifiSound: Boolean,
                                        private val host: LocalCarLifeHost?,
                                        private val retryStarterRestart: Boolean) : CarLifeLink.Callback, H264Decoder.Listener {
         val browserAudio = if (wifiSound) BrowserAudioFeed() else null
-        private val mediaAudio = CarLifeAudio(browserAudio, navigation = false)
-        private val navigationAudio = CarLifeAudio(null, navigation = true)
+        // Xiaomi CarWith and vivo Jovi InCar (com.vivo.car.networking) both register a loopback AudioMix
+        // on USAGE_MEDIA for the CarLife session, so our replay must opt out and pick a real output.
+        private val physicalOutput: (() -> android.media.AudioDeviceInfo?)? =
+            if (host == LocalCarLifeHost.XIAOMI || host == LocalCarLifeHost.VIVO_JOVI) ::carWithPhysicalOutput else null
+        private val mediaAudio = CarLifeAudio(browserAudio, navigation = false, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput)
+        private val navigationAudio = CarLifeAudio(null, navigation = true, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput)
 
         override fun onAudioFormat(navigation: Boolean, rate: Int, channels: Int, format: Int) {
             (if (navigation) navigationAudio else mediaAudio).configure(rate, channels, format)
