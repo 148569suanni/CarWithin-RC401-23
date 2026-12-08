@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "可将触发条件改为「无线局域网」，选定车辆 Wi-Fi，再添加 CarWithin 的「启动本机 CarPlay」。动作会沿用 App 当前选中的输出档位。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Choose Wi-Fi as the trigger, select your vehicle’s network, and add CarWithin’s Start Local CarPlay action. It uses the output profile currently selected in the app."
+        }
+      }
+    }
+  },
   "CarLink 会话已结束。": {
     "extractionState": "manual",
     "localizations": {
