@@ -53,6 +53,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303") // Use real JSON parsing in JVM protocol tests.
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

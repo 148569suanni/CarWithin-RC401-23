@@ -1,6 +1,9 @@
 package com.example.carwithin
 
 import android.Manifest
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.util.Rational
@@ -9,12 +12,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.ViewConfiguration
+import kotlin.math.abs
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +133,7 @@ private val instrumentBrands = listOf(
     "台铃" to listOf(InstrumentModel.TAILING),
     "极核" to listOf(InstrumentModel.ZEEHO, InstrumentModel.ZEEHO_AE5I, InstrumentModel.ZEEHO_SEPLUS, InstrumentModel.ZEEHO_AE2, InstrumentModel.ZEEHO_AE4I, InstrumentModel.ZEEHO_AE3),
     "春风" to listOf(InstrumentModel.CFMOTO_5, InstrumentModel.CFMOTO_62, InstrumentModel.CFMOTO_700MT,
-        InstrumentModel.CFMOTO_800MT, InstrumentModel.CFMOTO_675SRR, InstrumentModel.CFMOTO_500SR),
+        InstrumentModel.CFMOTO_800MT, InstrumentModel.CFMOTO_800MTX, InstrumentModel.CFMOTO_675SRR, InstrumentModel.CFMOTO_500SR),
     "本田" to listOf(InstrumentModel.HONDA_NS150LA, InstrumentModel.HONDA_NS125LA, InstrumentModel.HONDA_NS150GX, InstrumentModel.HONDA_NWG150),
     "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E),
     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK),
@@ -128,7 +141,7 @@ private val instrumentBrands = listOf(
     "升仕" to listOf(InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
     "钱江" to listOf(InstrumentModel.QJ_SRT550),
     "首驱" to listOf(InstrumentModel.SHOUQU_43, InstrumentModel.SHOUQU_FIVE, InstrumentModel.SHOUQU_FIVE_JPEG, InstrumentModel.SHOUQU_62),
-    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_450RR_HP),
+    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_800X_HARD),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
 )
 
@@ -139,6 +152,9 @@ class MainActivity : ComponentActivity() {
     private var resumed by mutableStateOf(false)
     private var floatingPreview by mutableStateOf(false)
     private var honorAdapterNeedsHost by mutableStateOf(false)
+    private val navigationPreferences by lazy { getSharedPreferences("android_navigation", MODE_PRIVATE) }
+    private var fullAmapEnabled by mutableStateOf(false)
+    private var unrestricted by mutableStateOf(true)
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
@@ -166,6 +182,48 @@ class MainActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
             projection?.state?.value?.model?.usesNamedAp == true) {
             projection?.connectInstrumentAp()
+        }
+    }
+    private val thinkerRidePermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (ThinkerRideBle.hasPermissions(this, scan = true)) projection?.scanThinkerRide()
+        else android.widget.Toast.makeText(this, "请允许仪表蓝牙扫描权限", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun scanThinkerRide() {
+        val missing = ThinkerRideBle.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.scanThinkerRide() else thinkerRidePermissions.launch(missing.toTypedArray())
+    }
+    private var pendingEasyConnBleConnect: EasyConnBleLink.Device? = null
+    private var pendingEasyConnBleShowAll = false
+    private val easyConnBlePermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val connectTarget = pendingEasyConnBleConnect
+        val showAll = pendingEasyConnBleShowAll
+        pendingEasyConnBleConnect = null
+        pendingEasyConnBleShowAll = false
+        if (connectTarget != null) {
+            if (EasyConnBleLink.hasPermissions(this, scan = false)) projection?.connectEasyConnBle(connectTarget)
+            else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            if (EasyConnBleLink.hasPermissions(this, scan = true)) projection?.scanEasyConnBle(showAll)
+            else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun scanEasyConnBle(showAll: Boolean = false) {
+        val missing = EasyConnBleLink.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.scanEasyConnBle(showAll) else {
+            pendingEasyConnBleConnect = null
+            pendingEasyConnBleShowAll = showAll
+            easyConnBlePermissions.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun connectEasyConnBle(device: EasyConnBleLink.Device) {
+        val missing = EasyConnBleLink.permissions(scan = false).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.connectEasyConnBle(device) else {
+            pendingEasyConnBleConnect = device
+            pendingEasyConnBleShowAll = false
+            easyConnBlePermissions.launch(missing.toTypedArray())
         }
     }
     private var pendingVehicleScan = false
@@ -219,6 +277,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        fullAmapEnabled = Build.VERSION.SDK_INT >= 29 && navigationPreferences.getBoolean("full_amap", false)
         enableEdgeToEdge()
         val savedHost = hostPreferences.getString("carlife_host", null)
         preferredHost = LocalCarLifeHost.entries.firstOrNull { it.name == savedHost }
@@ -229,6 +288,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        unrestricted = isUnrestricted()
         installedHosts = LocalCarLifeHost.installed(this)
         honorAdapterNeedsHost = LocalCarLifeHost.honorAdapterNeedsSeparateHost { name ->
             runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess
@@ -271,6 +331,14 @@ class MainActivity : ComponentActivity() {
         val service = projection
         val state = service?.state?.collectAsState()?.value ?: ProjectionState()
         val pageState = rememberSaveableStateHolder()
+        LaunchedEffect(resumed, state.pictureReady, state.fullAmapPending) {
+            if (resumed && state.pictureReady && state.fullAmapPending && service != null) {
+                // The car host can still bring its default navigation to the front after the first video frame.
+                delay(2_500)
+                service.setFullAmapPending(false)
+                openFullAmap(service, state.width, state.height)
+            }
+        }
         val idle = service != null && !state.carLifeRunning && !state.outputRunning && !state.connecting
         fun check(manual: Boolean) {
             if (checking || downloadingUpdate != null || loadingRelease != null) return
@@ -340,10 +408,22 @@ class MainActivity : ComponentActivity() {
             }
         }
         BackHandler(page != Page.HOME) { back() }
-        if ((page == Page.FULLSCREEN || floatingPreview) && service != null) {
+        val inFullscreen = (page == Page.FULLSCREEN || floatingPreview) && service != null
+        val preserveVirtualIme = inFullscreen && fullAmapEnabled
+        DisposableEffect(preserveVirtualIme) {
+            if (preserveVirtualIme) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            }
+            onDispose {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            }
+        }
+        if (inFullscreen) {
             Box(Modifier.fillMaxSize().background(UiColor(0xFF030819))) {
                 Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(state.width.toFloat() / state.height)) {
-                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { PreviewView(it, service) })
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView(it, service) })
                     val card by service.batteryCard.frame.collectAsState()
                     BatteryOverlay(card, Modifier.fillMaxSize())
                 }
@@ -538,6 +618,57 @@ class MainActivity : ComponentActivity() {
                                             if (state.model == InstrumentModel.BROWSER && state.browserSound) "Wi-Fi 伴音" else "手机输出") { page = Page.SOUND }
                                         Rule()
                                         Setting(Icons.Outlined.Build, Blue, "车辆名称与按钮") { page = Page.VEHICLE_NAME }
+                                    }
+                                    if (Build.VERSION.SDK_INT >= 29) {
+                                        Group("导航") {
+                                            Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "高德完整地图", trailing = {
+                                                Switch(fullAmapEnabled, onCheckedChange = { enabled ->
+                                                    fullAmapEnabled = enabled
+                                                    if (!enabled) projection?.setFullAmapPending(false)
+                                                    navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
+                                                })
+                                            })
+                                            if (fullAmapEnabled && state.model != InstrumentModel.BROWSER) {
+                                                Rule()
+                                                var resolutionExpanded by remember { mutableStateOf(false) }
+                                                Box {
+                                                    val currentCanvas = service?.resolvedCanvasFor(state.resolutionMode, state.model)
+                                                        ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
+                                                    val resValue = when (state.resolutionMode) {
+                                                        CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                        CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
+                                                            "${state.resolutionMode.title}（${currentCanvas.first}×${currentCanvas.second}）"
+                                                        else -> state.resolutionMode.title
+                                                    }
+                                                    Setting(Icons.Outlined.Build, Blue, "画布分辨率", resValue,
+                                                        enabled = idle, selector = true) { resolutionExpanded = true }
+                                                    DropdownMenu(resolutionExpanded, { resolutionExpanded = false }) {
+                                                        CarLifeResolutionMode.entries.forEach { mode ->
+                                                            val size = service?.resolvedCanvasFor(mode, state.model)
+                                                            val label = when (mode) {
+                                                                CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                                CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
+                                                                    if (size != null) "${mode.title} · ${size.first}×${size.second}（${mode.note}）"
+                                                                    else "${mode.title}（${mode.note}）"
+                                                                else -> "${mode.title}（${mode.note}）"
+                                                            }
+                                                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                                service?.selectResolutionMode(mode)
+                                                                resolutionExpanded = false
+                                                            })
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Rule()
+                                            Setting(Icons.Outlined.CheckCircle, if (unrestricted) Green else Orange, "锁屏继续投屏",
+                                                if (unrestricted) "已允许" else "去设置", external = !unrestricted) { openAppDetails() }
+                                            Text("适用于 OPPO Car+ 与小米 CarWith。启动后在车机画面打开手机版高德；Car+ 点左栏图标可返回当前导航。" +
+                                                "小米手机需把本应用「省电策略」设为「无限制」，否则锁屏几秒后系统会冻结本应用，画面停止。",
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                     Group("电池") {
                                         Setting(Icons.Outlined.CheckCircle, Green, "电池与 BMS") { page = Page.BATTERY }
@@ -800,6 +931,8 @@ class MainActivity : ComponentActivity() {
                         else {
                             val host = selectedHost
                             if (service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
+                                service.setFullAmapPending(fullAmapEnabled)
+                                if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
                                 if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
                                 else host.launch(this@MainActivity, service::record)
                             }
@@ -812,6 +945,20 @@ class MainActivity : ComponentActivity() {
                         else Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.carLifeRunning) "停止 CarLife" else "启动本机 CarLife", textAlign = TextAlign.Center)
+                }
+                if (fullAmapEnabled && state.carLifeRunning) {
+                    // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
+                    FilledTonalButton(
+                        onClick = { lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) } },
+                        enabled = state.pictureReady,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(15.dp),
+                    ) { Text("在车机画面打开高德完整地图") }
+                    if (!unrestricted) {
+                        TextButton(onClick = ::openAppDetails, modifier = Modifier.fillMaxWidth()) {
+                            Text("锁屏会断流 · 把省电策略设为「无限制」", color = Orange)
+                        }
+                    }
                 }
             }
         }
@@ -857,7 +1004,7 @@ class MainActivity : ComponentActivity() {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(state.width.toFloat() / state.height)
                     .clip(RoundedCornerShape(14.dp)).background(UiColor(0xFF080F24))) {
-                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { PreviewView(it, service) })
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView(it, service) })
                     val card by service.batteryCard.frame.collectAsState()
                     BatteryOverlay(card, Modifier.fillMaxSize())
                 }
@@ -981,7 +1128,7 @@ class MainActivity : ComponentActivity() {
             Setting(Icons.Outlined.Build, Gray, "显示区域", enabled = !state.outputRunning) { editingArea = true }
             Rule()
             Setting(Icons.Outlined.CheckCircle, Blue, state.connection)
-            if (!state.connected && !state.connecting) {
+            if (!state.connected && !state.connecting && !state.model.usesEasyConnBle) {
                 Rule()
                 Setting(Icons.Outlined.Search, Blue, "扫描仪表", onClick = ::scan)
                 Rule()
@@ -1024,6 +1171,8 @@ class MainActivity : ComponentActivity() {
                 Setting(Icons.Outlined.Close, Red, "断开仪表", onClick = service::disconnect)
             }
         }
+        if (state.model.usesThinkerRide) ThinkerRideDashboard(service, state)
+        if (state.model.usesEasyConnBle) EasyConnBleDashboard(service, state)
         Group("投屏") {
             Text(state.output, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             Rule()
@@ -1041,6 +1190,79 @@ class MainActivity : ComponentActivity() {
             OutputDisplayAreaDialog(state.model, service.displayArea(state.model), dismiss = { editingArea = false }) {
                 service.saveDisplayArea(state.model, it)
                 editingArea = false
+            }
+        }
+    }
+
+    @Composable
+    private fun ThinkerRideDashboard(service: ProjectionService, state: ProjectionState) {
+        val scan by service.thinkerRideScanner.state.collectAsState()
+        val selected = state.thinkerRideDevice
+        Group("仪表蓝牙") {
+            Text("先扫描并选择自己的仪表蓝牙。开始投屏后，请按仪表提示确认配对，并在连接过程中长按仪表向上键（UP）开启投屏。",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            Rule()
+            Setting(Icons.Outlined.CheckCircle, Blue, selected?.name ?: "未选择仪表蓝牙", selected?.address, chevron = false)
+            Rule()
+            Setting(Icons.Outlined.Search, Blue, "扫描仪表蓝牙", enabled = !state.outputRunning && !scan.scanning,
+                onClick = ::scanThinkerRide)
+            if (scan.scanning) {
+                Rule()
+                Setting(Icons.Outlined.Close, Red, "停止蓝牙扫描") { service.thinkerRideScanner.stop() }
+            }
+            if (scan.status.isNotEmpty() && (scan.scanning || scan.devices.isEmpty() || selected == null)) {
+                Text(scan.status, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            scan.devices.filter { it.address != selected?.address }.forEach { device ->
+                Rule()
+                Setting(Icons.Outlined.Share, Indigo, device.name, device.address, enabled = !state.outputRunning) {
+                    service.selectThinkerRideDevice(device)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun EasyConnBleDashboard(service: ProjectionService, state: ProjectionState) {
+        val scan by service.easyConnBleScanner.state.collectAsState()
+        val remembered = state.easyConnBleDevice
+        Group("亿连蓝牙配网") {
+            Text("请关闭手机个人热点、保持 Wi-Fi 与蓝牙开启，并在仪表进入「连接设置 → WIFI连接」二维码页面。点击仪表蓝牙（如 KY055D46）后会自动完成配网并建网。",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            if (remembered != null) {
+                Rule()
+                Setting(Icons.Outlined.CheckCircle, Blue,
+                    if (state.connected) "已连接 ${remembered.name}" else "重连 ${remembered.name}",
+                    remembered.address,
+                    enabled = !state.connected && !state.connecting,
+                    chevron = !state.connected && !state.connecting) {
+                    connectEasyConnBle(remembered)
+                }
+            }
+            if (!state.connected && !state.connecting) {
+                Rule()
+                Setting(Icons.Outlined.Search, Blue, "扫描亿连仪表蓝牙", enabled = !scan.scanning) {
+                    scanEasyConnBle(state.showAllP2pDevices)
+                }
+                Rule()
+                Setting(Icons.Outlined.Settings, Gray, "显示全部附近蓝牙设备", trailing = {
+                    Switch(state.showAllP2pDevices, onCheckedChange = service::setShowAllP2pDevices)
+                })
+                if (scan.scanning) {
+                    Rule()
+                    Setting(Icons.Outlined.Close, Red, "停止蓝牙扫描") { service.easyConnBleScanner.stop() }
+                }
+                if (scan.status.isNotEmpty()) {
+                    Text(scan.status, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                scan.devices.forEach { device ->
+                    Rule()
+                    Setting(Icons.Outlined.Share, Indigo, device.name, device.address) {
+                        connectEasyConnBle(device)
+                    }
+                }
             }
         }
     }
@@ -1134,6 +1356,62 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun previewView(context: Context, service: ProjectionService) = PreviewView(context, service, { fullAmapEnabled }) {
+        if (!service.state.value.fullAmapPending) {
+            val state = service.state.value
+            lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) }
+        }
+    }
+
+    private suspend fun openFullAmap(service: ProjectionService, width: Int, height: Int, resumeExisting: Boolean = false) {
+        if (Build.VERSION.SDK_INT < 29 || !fullAmapEnabled) return
+        val amap = if (resumeExisting) {
+            // The regular launcher brings the map task forward without ending current guidance.
+            packageManager.getLaunchIntentForPackage("com.autonavi.minimap")
+                ?.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) ?: return
+        } else {
+            Intent(Intent.ACTION_VIEW, Uri.parse("androidamap://rootmap?sourceApplication=CarWithin"))
+                .setPackage("com.autonavi.minimap").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (amap.resolveActivity(packageManager) == null) return
+        val displays = getSystemService(DisplayManager::class.java)
+        val tasks = getSystemService(ActivityManager::class.java)
+        repeat(8) {
+            if (!fullAmapEnabled || !service.state.value.pictureReady) return
+            // OPPO Car+ names its display Mirage_car_display. Xiaomi CarWith uses com.miui.carlink for the
+            // CarLife picture and com.xiaomi.ucar.minimap for a smaller card, which the size check excludes.
+            val target = displays.displays.singleOrNull {
+                it.name in CAR_DISPLAYS && it.mode.physicalWidth == width && it.mode.physicalHeight == height
+            }
+            if (target != null) {
+                val id = target.displayId
+                val opened = runCatching {
+                    check(tasks.isActivityStartAllowedOnDisplay(this, id, amap))
+                    startActivity(amap, ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle())
+                }.isSuccess
+                service.record(when {
+                    !opened -> "系统暂未允许在车机显示屏打开高德手机版"
+                    resumeExisting -> "已在车机画面打开高德手机版"
+                    else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车，或摩托车"
+                })
+                return
+            }
+            delay(250)
+        }
+        service.record("未识别到与 CarLife 画面匹配的车机显示屏")
+    }
+
+    /** HyperOS freezes apps a few seconds after screen off unless their battery policy is unrestricted. */
+    private fun isUnrestricted() =
+        getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun openAppDetails() {
+        runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null)))
+        }
+    }
+
     override fun onDestroy() {
         if (bound) unbindService(connection)
         super.onDestroy()
@@ -1145,6 +1423,7 @@ class MainActivity : ComponentActivity() {
 
 private val Blue = UiColor(0xFF317BE6)
 private val Indigo = UiColor(0xFF584CE2)
+private val CAR_DISPLAYS = setOf("Mirage_car_display", "com.miui.carlink")
 private val Orange = UiColor(0xFFB9500D)
 private val Red = UiColor(0xFFBA3650)
 private val Purple = UiColor(0xFF9E33B7)
@@ -1222,12 +1501,21 @@ internal fun Setting(
     }
 }
 
-private class PreviewView(context: Context, private val service: ProjectionService) :
+private class PreviewView(
+    context: Context,
+    private val service: ProjectionService,
+    private val fullAmapEnabled: () -> Boolean,
+    private val openAmap: () -> Unit,
+) :
     SurfaceView(context), SurfaceHolder.Callback {
     private var surface: android.view.Surface? = null
     private var dragging = false
     private var lastX = 0f
     private var lastY = 0f
+    private var dockDown: Pair<Float, Float>? = null
+    private var gesture = 0
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val ui = Handler(Looper.getMainLooper())
 
     init {
         holder.addCallback(this)
@@ -1242,6 +1530,7 @@ private class PreviewView(context: Context, private val service: ProjectionServi
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        gesture++
         cancelTouch()
         surface?.let(service::detachPreview)
         surface = null
@@ -1250,12 +1539,36 @@ private class PreviewView(context: Context, private val service: ProjectionServi
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                gesture++
+                if (fullAmapEnabled() && width > 0 && height > 0 && service.state.value.pictureReady &&
+                    AmapDock.isInSlot(event.x / width, event.y / height)) {
+                    dockDown = event.x to event.y
+                    parent.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
                 dragging = send(event, MotionEvent.ACTION_DOWN)
                 if (dragging) parent.requestDisallowInterceptTouchEvent(true)
                 return dragging
             }
-            MotionEvent.ACTION_MOVE -> if (dragging) send(event, MotionEvent.ACTION_MOVE)
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_POINTER_DOWN -> {
+                val down = dockDown
+                if (down != null) {
+                    if (event.actionMasked == MotionEvent.ACTION_MOVE &&
+                        abs(event.x - down.first) <= touchSlop && abs(event.y - down.second) <= touchSlop) return true
+                    dockDown = null
+                    dragging = service.touch(MotionEvent.ACTION_DOWN, down.first / width, down.second / height)
+                }
+                if (dragging && event.actionMasked == MotionEvent.ACTION_MOVE) send(event, MotionEvent.ACTION_MOVE)
+            }
             MotionEvent.ACTION_UP -> {
+                val down = dockDown
+                if (down != null) {
+                    dockDown = null
+                    parent.requestDisallowInterceptTouchEvent(false)
+                    handleDockTap(down, event.x, event.y)
+                    performClick()
+                    return true
+                }
                 if (!dragging) return false
                 send(event, MotionEvent.ACTION_UP)
                 dragging = false
@@ -1273,6 +1586,38 @@ private class PreviewView(context: Context, private val service: ProjectionServi
 
     override fun performClick(): Boolean = super.performClick()
 
+    private fun handleDockTap(down: Pair<Float, Float>, x: Float, y: Float) {
+        val startX = down.first / width
+        val startY = down.second / height
+        val endX = x / width
+        val endY = y / height
+        fun forward() {
+            service.touch(MotionEvent.ACTION_DOWN, startX, startY)
+            service.touch(MotionEvent.ACTION_UP, endX, endY)
+        }
+        if (!AmapDock.isInSlot(endX, endY) || abs(x - down.first) > touchSlop || abs(y - down.second) > touchSlop) {
+            forward()
+            return
+        }
+
+        val serial = gesture
+        // Scale the whole video frame first. The decoder buffer size can differ from the view size.
+        val pixels = Bitmap.createBitmap(320, 150, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(this, pixels, { result ->
+                val isAmap = result == PixelCopy.SUCCESS && AmapDock.matches(
+                    pixels.getPixel(7, 40), pixels.getPixel(10, 44), pixels.getPixel(12, 46))
+                pixels.recycle()
+                if (gesture == serial && isAttachedToWindow && service.state.value.pictureReady) {
+                    if (isAmap && fullAmapEnabled()) openAmap() else forward()
+                }
+            }, ui)
+        } catch (_: IllegalArgumentException) {
+            pixels.recycle()
+            forward()
+        }
+    }
+
     private fun send(event: MotionEvent, action: Int): Boolean {
         if (width <= 0 || height <= 0) return false
         lastX = (event.x / width).coerceIn(0f, 1f)
@@ -1281,6 +1626,10 @@ private class PreviewView(context: Context, private val service: ProjectionServi
     }
 
     private fun cancelTouch() {
+        if (dockDown != null) {
+            dockDown = null
+            parent?.requestDisallowInterceptTouchEvent(false)
+        }
         if (dragging) {
             service.touch(MotionEvent.ACTION_UP, lastX, lastY)
             parent?.requestDisallowInterceptTouchEvent(false)

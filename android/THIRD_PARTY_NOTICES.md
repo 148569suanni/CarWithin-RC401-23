@@ -6,6 +6,7 @@
 - AndroidX、Compose 和 Material Icons 由 Gradle 声明并按各自的 Apache-2.0 许可分发。
 - 九号 BLE 广播、车辆配对与导航协议移植自本仓库 iOS 的车辆连接实现和协议测试，参见 [PR #80](https://github.com/xmz28/CarWithin/pull/80)。iOS 版车辆连接实现源自 [NineCast Link for iOS](https://github.com/Margele/NineCast-iOS/tree/c0696d3d1aad2de2d7657a238b5c7fb915f01658)。
 - Yunmo TCP/JPEG 仪表协议来自 [CarWithin iOS 1.0.8](https://github.com/xmz28/CarWithin/blob/v1.0.8/App/YunmoProtocol.swift) 对 MOTO-HUB 的适配。Copyright © 2026 Vincenzo Buonomano and the MOTO-HUB contributors，AGPL-3.0-only。
+- ThinkerRide TCP/BLE 仪表协议移植自本仓库的 iOS 实现，源自 MOTO-HUB（16b14b8）。Copyright © 2026 Vincenzo Buonomano and the MOTO-HUB contributors，AGPL-3.0-only。完整许可见 [MOTO-HUB-LICENSE.txt](../App/MOTO-HUB-LICENSE.txt)。
 
 - Android 的蚂蚁和嘉佰达只读帧格式参考本仓库 iOS 的 maibms 适配，使用 [maibms MIT 许可证](../LICENSES/maibms-MIT.txt)。
 
