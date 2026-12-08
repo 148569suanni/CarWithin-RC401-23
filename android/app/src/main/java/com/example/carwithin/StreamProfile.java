@@ -35,6 +35,10 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public static StreamProfile zeehoAe4i(){
         return new StreamProfile(2048,968,25,8000000,0,Scale.FIT,Codec.H264,80,Transport.ZEEHO_TCP);
     }
+    /** 极核 AE3 / AE3i 5 寸：媒体协商上报 1600×770，按上报尺寸原样编码。 */
+    public static StreamProfile zeehoAe3(){
+        return new StreamProfile(1600,770,25,6000000,0,Scale.FIT,Codec.H264,80,Transport.ZEEHO_TCP);
+    }
     public static StreamProfile zeehoSePlus(){
         return new StreamProfile(800,480,25,2500000,0,Scale.FIT,Codec.H264,80,Transport.ZEEHO_SE_PLUS_TCP);
     }
@@ -77,7 +81,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     boolean isZeeho(){return transport==Transport.ZEEHO_TCP || adaptiveZeeho();}
     boolean adaptiveZeeho(){return transport==Transport.ZEEHO_SE_PLUS_TCP || transport==Transport.ZEEHO_AE2_TCP;}
     boolean usesNewZeehoMedia(){
-        return adaptiveZeeho() || transport==Transport.ZEEHO_TCP && (height==600 || width==2048);
+        return adaptiveZeeho() || transport==Transport.ZEEHO_TCP && (height==600 || width==2048 || (width==1600 && height==770));
     }
     boolean acceptsMediaSize(int reportedWidth,int reportedHeight){
         if(transport==Transport.TAILING_TCP) return reportedWidth==width && reportedHeight==height;
@@ -90,7 +94,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         if(usesNewZeehoMedia()) return reportedWidth==width && reportedHeight==height;
         return reportedWidth==1024 && (reportedHeight==480 || reportedHeight==488);
     }
-    public String label(){return transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?"极核 6.2 寸 H.264 / TCP":transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
+    public String label(){return transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
     public String encode(){return width+","+height+","+fps+","+bitrate+","+rotation+","+scale.ordinal()+","+codec.ordinal()+","+jpegQuality+","+transport.ordinal();}
     public static StreamProfile decode(String text) {
         String[] v=text.split(",");
@@ -113,7 +117,8 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         if((transport==Transport.ZEEHO_SE_PLUS_TCP || transport==Transport.ZEEHO_AE2_TCP) && codec!=Codec.H264)
             throw new IllegalArgumentException("极核 TCP 模式需要 H.264");
         if(transport==Transport.ZEEHO_TCP && (codec!=Codec.H264 ||
-                !(width==1024 && (height==480 || height==600) || width==2048 && height==968)))
+                !(width==1024 && (height==480 || height==600) || width==2048 && height==968
+                  || width==1600 && height==770)))
             throw new IllegalArgumentException("极核 TCP 模式需要预设对应的 H.264 尺寸");
         if(transport==Transport.TAILING_TCP && codec!=Codec.JPEG)throw new IllegalArgumentException("台铃TCP模式仅支持JPEG");
         int maxWidth=transport==Transport.ZEEHO_TCP?2048:1920;
