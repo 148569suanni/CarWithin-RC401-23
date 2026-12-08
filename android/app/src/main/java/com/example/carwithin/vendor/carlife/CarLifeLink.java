@@ -272,8 +272,6 @@ public final class CarLifeLink {
             attempt++;
             try {
                 abandonAttempt();
-                cmdLoopStarted = false;
-                versionSent = false;
                 Socket cmd = open(loopback, Channel.CMD, deadline, 500);
                 install(Channel.CMD, cmd);
                 if (deferredChannels) {
@@ -298,10 +296,9 @@ public final class CarLifeLink {
             } catch (SocketTimeoutException e) {
                 abandonAttempt();
                 if (System.nanoTime() > deadline) {
-                    closed = true;
                     state("等待手机端监听超时");
                     d("等待 127.0.0.1 端口超时（" + deadlineMs + "ms）");
-                    callback.onClosed("等待手机端监听超时");
+                    close("等待手机端监听超时");
                     return;
                 }
             } catch (ConnectException e) {
@@ -471,18 +468,26 @@ public final class CarLifeLink {
                 if (f == null) {
                     break;
                 }
-                dispatch(f);
+                if (ch == Channel.CMD) {
+                    synchronized (this) {
+                        if (closed || attemptGeneration != generation) {
+                            return;
+                        }
+                        dispatch(f);
+                    }
+                } else {
+                    dispatch(f);
+                }
             }
         } catch (java.net.SocketException e) {
             why = ch + " 通道被本端关闭（" + e.getMessage() + "）";
         } catch (Exception e) {
             why = ch + " 通道异常：" + e;
         }
-        if (attemptGeneration != generation) {
-            d("旧通道线程退出（第 " + attemptGeneration + " 轮已被第 " + generation + " 轮取代）：" + why);
-            return;
-        }
-        if (!closed) {
+        synchronized (this) {
+            if (closed || attemptGeneration != generation) {
+                return;
+            }
             d("通道结束：" + why);
             if (ch == Channel.VIDEO) {
                 close("视频通道断开：" + why);
@@ -1017,9 +1022,35 @@ public final class CarLifeLink {
      * Drops the sockets of a failed attempt without ending the session. Readers notice the generation
      * change and return silently instead of calling {@link #close(String)} for the next attempt.
      */
-    private void abandonAttempt() {
+    private synchronized void abandonAttempt() {
+        if (closed) {
+            return;
+        }
         generation++;
         closeSockets();
+        cmdLoopStarted = false;
+        versionSent = false;
+        versionMatched = false;
+        mdInfoSeen = false;
+        challengeIssued = false;
+        phoneVerified = false;
+        eligible = true;
+        encryptionAsked = false;
+        aesAckSent = false;
+        mdEncryptReady = false;
+        videoInitSent = false;
+        videoStarted = false;
+        mdBrand = "";
+        mdModel = "";
+        mdSdk = "";
+        challengeHex = "";
+        rsaKeyPair = null;
+        aesKey = null;
+        encryptionOn = false;
+        canvasWidth = 0;
+        canvasHeight = 0;
+        canvasFps = 0;
+        lastStep = "刚连上";
     }
 
     private void closeSockets() {

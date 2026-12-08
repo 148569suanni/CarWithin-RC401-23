@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -28,6 +29,9 @@ class CarLifeDeferredChannelTest {
         const val CMD_PORT = 7240
         val LATER_PORTS = listOf(8240, 9240, 9241, 9242, 9340, 9440)
         const val MSG_VERSION = 98305
+        const val MSG_MD_VERSION = 65538
+        const val MSG_MD_INFO = 65540
+        const val MSG_PHONE_CHALLENGE = 98376
     }
 
     private val servers = Collections.synchronizedList(mutableListOf<ServerSocket>())
@@ -137,6 +141,52 @@ class CarLifeDeferredChannelTest {
         worker.join(6000)
         assertEquals(listOf("已停止"), closes)
     }
+    @Test
+    fun retryAfterPartialHandshakeSendsFreshChallenge() {
+        val server = listen(CMD_PORT).apply { soTimeout = 5000 }
+        val link = link()
+        val worker = Thread { link.connect(8000) }.also { it.isDaemon = true; it.start() }
+        try {
+            val firstChallenge = readChallenge(server.accept().also { clients += it })
+            val secondClient = server.accept().also { clients += it }
+            LATER_PORTS.forEach { listen(it) }
+            val secondChallenge = readChallenge(secondClient)
+            worker.join(3000)
+
+            assertFalse("每轮握手都应生成独立挑战", firstChallenge.contentEquals(secondChallenge))
+            assertTrue("重试后应当连满七通道，实际状态：$states", states.any { it.contains("七个通道全部连通") })
+            assertTrue("重试不应结束会话，实际：$closes", closes.isEmpty())
+        } finally {
+            link.stop()
+            worker.join(3000)
+        }
+    }
+
+    private fun readChallenge(client: Socket): ByteArray {
+        client.soTimeout = 1500
+        val input = DataInputStream(client.getInputStream())
+        val output = DataOutputStream(client.getOutputStream())
+        val versionLength = input.readUnsignedShort()
+        input.readUnsignedShort()
+        assertEquals(MSG_VERSION, input.readInt())
+        input.readFully(ByteArray(versionLength))
+
+        for ((message, payload) in listOf(
+            MSG_MD_VERSION to byteArrayOf(8, 1),
+            MSG_MD_INFO to byteArrayOf(0x22, 1, 0x78),
+        )) {
+            output.writeShort(payload.size)
+            output.writeShort(0)
+            output.writeInt(message)
+            output.write(payload)
+        }
+        output.flush()
+        val challengeLength = input.readUnsignedShort()
+        input.readUnsignedShort()
+        assertEquals(MSG_PHONE_CHALLENGE, input.readInt())
+        return ByteArray(challengeLength).also { input.readFully(it) }
+    }
+
     @After
     fun tearDown() {
         clients.forEach { runCatching { it.close() } }
