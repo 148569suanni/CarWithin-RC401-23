@@ -175,6 +175,13 @@ public final class CarLifeLink {
     private boolean officialDeviceInfo;
     private volatile boolean cmdLoopStarted;
     private volatile boolean versionSent;
+    /**
+     * Bumped whenever the current set of sockets is abandoned (failed attempt, teardown). Reader
+     * threads capture it and exit quietly when it no longer matches, so a socket closed by a retry
+     * can never be reported as "the session died".
+     */
+    private static final long CHANNEL_WAIT_MS = 2000L;
+    private volatile int generation;
     private final AtomicLong videoBytes = new AtomicLong();
     private final AtomicLong videoFrames = new AtomicLong();
 
@@ -264,7 +271,7 @@ public final class CarLifeLink {
         while (running && !closed) {
             attempt++;
             try {
-                closeSockets();
+                abandonAttempt();
                 cmdLoopStarted = false;
                 versionSent = false;
                 Socket cmd = open(loopback, Channel.CMD, deadline, 500);
@@ -289,7 +296,7 @@ public final class CarLifeLink {
                 startThreads();
                 return;
             } catch (SocketTimeoutException e) {
-                closeSockets();
+                abandonAttempt();
                 if (System.nanoTime() > deadline) {
                     closed = true;
                     state("等待手机端监听超时");
@@ -298,14 +305,14 @@ public final class CarLifeLink {
                     return;
                 }
             } catch (ConnectException e) {
-                closeSockets();
+                abandonAttempt();
                 if (attempt == 1 || attempt % 5 == 0) {
                     state("等待手机端监听（第 " + attempt + " 次尝试）");
                     d("端口未监听，重试中：第 " + attempt + " 次");
                 }
                 sleep(400);
             } catch (IOException e) {
-                closeSockets();
+                abandonAttempt();
                 d("连接异常：" + e);
                 sleep(400);
             }
@@ -344,9 +351,10 @@ public final class CarLifeLink {
 
     private void startThreads() {
         startCmdLoop();
-        daemon("carlife-video", () -> readLoop(Channel.VIDEO));
+        int gen = generation;
+        daemon("carlife-video", () -> readLoop(Channel.VIDEO, sockets.get(Channel.VIDEO), gen));
         for (Channel ch : new Channel[]{Channel.MEDIA, Channel.TTS, Channel.VR, Channel.DATA}) {
-            daemon("carlife-" + ch.name().toLowerCase(), () -> readLoop(ch));
+            daemon("carlife-" + ch.name().toLowerCase(), () -> readLoop(ch, sockets.get(ch), gen));
         }
         // 车机先发版本协商（延后开通道的路径已经提前发过，不能重发：重复协商会被对端当成异常）
         if (!versionSent) {
@@ -366,7 +374,9 @@ public final class CarLifeLink {
             return;
         }
         cmdLoopStarted = true;
-        daemon("carlife-cmd", () -> readLoop(Channel.CMD));
+        int gen = generation;
+        Socket socket = sockets.get(Channel.CMD);
+        daemon("carlife-cmd", () -> readLoop(Channel.CMD, socket, gen));
     }
 
     /** Head-unit version negotiation, sent at most once per connection attempt. */
@@ -379,21 +389,33 @@ public final class CarLifeLink {
     }
 
     /** Opens VIDEO..DATA, waiting for a host that only exposes them after the version handshake. */
+    /**
+     * Opens VIDEO..TOUCH/DATA after the version handshake.
+     *
+     * <p>Each channel gets its own bounded wait ({@link #CHANNEL_WAIT_MS}). A channel that does not
+     * appear within that window makes the current attempt fail with an {@link IOException}, so the
+     * connect loop can abandon it and retry with fresh sockets; waiting for the overall deadline
+     * instead would turn a recoverable half-open attempt into a session timeout.
+     */
     private void openRemaining(InetAddress addr, long deadline) throws IOException {
         for (Channel ch : Channel.values()) {
             if (ch == Channel.CMD) {
                 continue;
             }
+            long channelDeadline = Math.min(deadline, System.nanoTime() + CHANNEL_WAIT_MS * 1_000_000L);
             boolean announced = false;
             while (true) {
                 if (!running || closed) {
                     throw new IOException("会话已停止");
                 }
                 try {
-                    install(ch, open(addr, ch, deadline, 800));
+                    install(ch, open(addr, ch, channelDeadline, 500));
                     break;
                 } catch (SocketTimeoutException e) {
-                    throw e;
+                    if (System.nanoTime() >= deadline) {
+                        throw e;
+                    }
+                    throw new IOException("等待手机开通 " + ch + " 通道超时（" + CHANNEL_WAIT_MS + "ms）");
                 } catch (ConnectException e) {
                     if (!announced) {
                         announced = true;
@@ -438,10 +460,13 @@ public final class CarLifeLink {
 
     // ------------------------------------------------------------ 读循环
 
-    private void readLoop(Channel ch) {
+    private void readLoop(Channel ch, Socket socket, int attemptGeneration) {
+        if (socket == null) {
+            return;
+        }
         String why = "手机端关闭了" + ch + "通道";
-        try (InputStream in = sockets.get(ch).getInputStream()) {
-            while (running && !closed) {
+        try (InputStream in = socket.getInputStream()) {
+            while (running && !closed && attemptGeneration == generation) {
                 Frame f = readFrame(in, ch);
                 if (f == null) {
                     break;
@@ -452,6 +477,10 @@ public final class CarLifeLink {
             why = ch + " 通道被本端关闭（" + e.getMessage() + "）";
         } catch (Exception e) {
             why = ch + " 通道异常：" + e;
+        }
+        if (attemptGeneration != generation) {
+            d("旧通道线程退出（第 " + attemptGeneration + " 轮已被第 " + generation + " 轮取代）：" + why);
+            return;
         }
         if (!closed) {
             d("通道结束：" + why);
@@ -978,9 +1007,19 @@ public final class CarLifeLink {
         }
         closed = true;
         running = false;
+        generation++;
         closeSockets();
         d("会话结束：" + reason);
         callback.onClosed(reason);
+    }
+
+    /**
+     * Drops the sockets of a failed attempt without ending the session. Readers notice the generation
+     * change and return silently instead of calling {@link #close(String)} for the next attempt.
+     */
+    private void abandonAttempt() {
+        generation++;
+        closeSockets();
     }
 
     private void closeSockets() {
