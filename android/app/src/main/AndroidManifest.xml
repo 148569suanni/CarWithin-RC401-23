@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
     <queries>
+        <package android:name="com.autonavi.minimap" />
         <package android:name="com.oplus.ocar" />
         <package android:name="com.baidu.carlife.oppo" />
         <package android:name="com.miui.carlink" />
