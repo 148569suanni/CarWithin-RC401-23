@@ -244,7 +244,11 @@ iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开�
 
 [lnuygah](https://github.com/lnuygah)（本田 NS150GX（25 款）适配与实车测试）、[CoolTian20](https://github.com/CoolTian20)（赛科龙 RT150E 竖屏档位）、[shado1111w](https://github.com/shado1111w)（极核 AE5i Pro 6.2 寸档位）、[xxjtong](https://github.com/xxjtong)（凯越 800X 硬汉仪表适配源码与实车测试）、[qwer2y](https://github.com/qwer2y)（凯越 450RR 曼岛Ⅱ H.264 适配、断线恢复与实车测试）、[jm9h5z47tm-dev](https://github.com/jm9h5z47tm-dev)（极核 AE4i Pro+ 握手修复与 AE6 Pro 车把按键实测）。
 
-Leon（提供 10 个实验仪表档位的适配源码）、[XiAn-JackMa](https://github.com/XiAn-JackMa)（车把音量键映射、自动拨回与春风 150SCF 实测）、[JerryFake](https://github.com/JerryFake)（张雪 820R 仪表适配与实车测试）、[nfx3636245877-dotcom](https://github.com/nfx3636245877-dotcom)（BMS 后台卡片渲染优化与实车反馈）。
+Leon（提供 10 个实验仪表档位的适配源码）、[XiAn-JackMa](https://github.com/XiAn-JackMa)（车把音量键映射、自动拨回与春风 150SCF 实测）、[JerryFake](https://github.com/JerryFake)（张雪 820R 仪表适配与实车测试）、[nfx3636245877-dotcom](https://github.com/nfx3636245877-dotcom)（BMS 后台卡片渲染、ANT 回前台重连与实车反馈）。
+
+[kanen321](https://github.com/kanen321)（春风 800MT-X 仪表适配、双通道保活与竖屏画幅）、[silas-zones](https://github.com/silas-zones)（无极 250RR 仪表适配及实车测试图案验证）、[FANpingan](https://github.com/FANpingan)（Android 荣耀 CarLife 转换盒连接修复）。
+
+[502134796](https://github.com/502134796)（极核 AE3／AE3i 五寸档位与协议验证）、[zhanxin-xu](https://github.com/zhanxin-xu)（Android 凯越 450RR 曼岛一代、亿连蓝牙和高德完整地图适配）、[lzmdps](https://github.com/lzmdps)（Android OPPO Car+ 的高德完整地图适配）、[zzw757026112-oss](https://github.com/zzw757026112-oss)（CarWithinPro 的 iOS 16 启动时序修复参考）。
 
 ## 检查更新与安装新版
 
