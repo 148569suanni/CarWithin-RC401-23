@@ -145,8 +145,32 @@ class ProjectionService : Service() {
     internal val rememberedBattery get() = batteryDeviceState.asStateFlow()
 
     private val stopBatteryDiscoveryTask = Runnable { stopBatteryDiscovery() }
+    private var antRetryDelay = 2000L
+    private val retryAntBattery = Runnable { reconnectRememberedAnt() }
+
+    private fun reconnectRememberedAnt() {
+        val device = batteryDeviceState.value ?: return
+        if (batteryEnabledState.value && device.protocol == ReadOnlyBms.ANT.name) {
+            bms.reconnectAnt(device.id, device.name)
+        }
+    }
+
+    internal fun resumeAntBattery() {
+        main.removeCallbacks(retryAntBattery)
+        antRetryDelay = 2000L
+        reconnectRememberedAnt()
+    }
+
+    private fun scheduleAntRetry() {
+        if (!batteryEnabledState.value || batteryDeviceState.value?.protocol != ReadOnlyBms.ANT.name) return
+        main.removeCallbacks(retryAntBattery)
+        main.postDelayed(retryAntBattery, antRetryDelay)
+        antRetryDelay = (antRetryDelay * 2).coerceAtMost(30000L)
+    }
+
     internal fun findBatteryDevices() {
         if (!batteryEnabledState.value) return
+        main.removeCallbacks(retryAntBattery)
         bms.stopScan()
         bms.start()
         xiaoha.start()
@@ -165,6 +189,7 @@ class ProjectionService : Service() {
         batteryEnabledState.value = enabled
         batteryCard.setReadingEnabled(enabled, batteryDeviceState.value?.name)
         if (!enabled) {
+            main.removeCallbacks(retryAntBattery)
             main.removeCallbacks(stopBatteryDiscoveryTask)
             bms.stopScan()
             bms.disconnect()
@@ -189,6 +214,8 @@ class ProjectionService : Service() {
     }
 
     private fun rememberBattery(device: RememberedBattery) {
+        main.removeCallbacks(retryAntBattery)
+        antRetryDelay = 2000L
         batteryDeviceState.value = device
         batteryPrefs.edit().putString("id", device.id).putString("name", device.name)
             .putString("protocol", device.protocol).apply()
@@ -197,7 +224,8 @@ class ProjectionService : Service() {
     internal fun resumeRememberedBattery(): Boolean {
         val device = batteryDeviceState.value ?: return false
         if (!batteryEnabledState.value) return false
-        if (device.protocol == null) xiaoha.start()
+        if (device.protocol == ReadOnlyBms.ANT.name) resumeAntBattery()
+        else if (device.protocol == null) xiaoha.start()
         else bms.start { candidate ->
             if (candidate.device.address == device.id && candidate.protocol.name == device.protocol) rememberBattery(candidate)
         }
@@ -216,7 +244,10 @@ class ProjectionService : Service() {
         }
     }
     internal val bms: BmsBattery by lazy {
-        BmsBattery(this) {
+        BmsBattery(this, ::scheduleAntRetry) {
+            if (it != null && batteryDeviceState.value?.protocol == ReadOnlyBms.ANT.name) {
+                antRetryDelay = 2000L
+            }
             val source = bms.state.value
             if (batteryEnabledState.value && batteryDeviceState.value?.id == source.address) {
                 batteryCard.read(source.connected.orEmpty(), it)
@@ -970,6 +1001,7 @@ class ProjectionService : Service() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(retryAntBattery)
         main.removeCallbacks(stopBatteryDiscoveryTask)
         thinkerRideScanner.stop()
         easyConnBleScanner.stop()
