@@ -1,10 +1,12 @@
 package com.example.carwithin
 
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.os.Build
 import android.util.Log
 import java.nio.ByteBuffer
 import java.util.concurrent.ArrayBlockingQueue
@@ -29,7 +31,12 @@ internal class BrowserAudioFeed {
     }
 }
 
-internal class CarLifeAudio(private val browser: BrowserAudioFeed?, private val navigation: Boolean) {
+internal class CarLifeAudio(
+    private val browser: BrowserAudioFeed?,
+    private val navigation: Boolean,
+    private val excludeFromCapture: Boolean = false,
+    private val physicalOutput: (() -> AudioDeviceInfo?)? = null,
+) {
     private var rate = 0
     private var channels = 0
     private var track: PhoneAudioOutput? = null
@@ -53,7 +60,7 @@ internal class CarLifeAudio(private val browser: BrowserAudioFeed?, private val 
         channels = count
         rate = sampleRate
         reportedFailure = false
-        Log.i("CarWithinAudio", "CarLife 音频已协商: ${rate} Hz / ${channels} 声道")
+        Log.i("CarWithinAudio", "CarLife ${if (navigation) "导航" else "媒体"}音频已协商: ${rate} Hz / ${channels} 声道")
     }
 
     @Synchronized
@@ -138,12 +145,21 @@ internal class CarLifeAudio(private val browser: BrowserAudioFeed?, private val 
         val min = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)
         check(min > 0) { "不支持的输出格式" }
         val usage = if (navigation) AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE else AudioAttributes.USAGE_MEDIA
+        val attributes = AudioAttributes.Builder().setUsage(usage)
+        // CarWith captures the source mix. Keep our replay out of that same mix.
+        if (excludeFromCapture && Build.VERSION.SDK_INT >= 29) {
+            attributes.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE)
+        }
         val output = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(usage).build())
+            .setAudioAttributes(attributes.build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setSampleRate(rate).setChannelMask(mask).build())
             .setBufferSizeInBytes(maxOf(min, rate * channels * 2 / 10))
             .setTransferMode(AudioTrack.MODE_STREAM).build()
+        physicalOutput?.invoke()?.let { device ->
+            val accepted = output.setPreferredDevice(device)
+            Log.i("CarWithinAudio", "本机音频输出偏好类型 ${device.type}，系统接受：$accepted")
+        }
         return output
     }
 

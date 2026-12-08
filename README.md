@@ -21,7 +21,7 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 
 ### Android
 
-[下载 Android 1.0.11 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.11/CarWithin-Android-1.0.11.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.0.11) · [对应源码](https://github.com/xmz28/CarWithin/releases/download/android-v1.0.11/CarWithin-Android-1.0.11-source.zip) · [安装与仪表兼容说明](android/README.md)
+[下载 Android 1.1.0 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.1.0/CarWithin-Android-1.1.0.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.1.0) · [对应源码](https://github.com/xmz28/CarWithin/releases/download/android-v1.1.0/CarWithin-Android-1.1.0-source.zip) · [安装与仪表兼容说明](android/README.md)
 
 - 最低支持 Android 8.0。同机 CarLife 需要兼容的车联组件。
 - 已安装公开版的用户可在「设置 → 关于 → 检查更新」升级。

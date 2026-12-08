@@ -536,9 +536,16 @@ public final class CarLifeLink {
         }
     }
 
+    private final java.util.Set<Integer> observedAudioFrames =
+        java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private void onAudio(Frame frame) {
         boolean navigation = frame.channel == Channel.TTS;
         int id = frame.messageId;
+        if (observedAudioFrames.size() < 16 && observedAudioFrames.add(id)) {
+            android.util.Log.i("CarWithinAudio", "CarLife " + frame.channel + " 消息 0x"
+                + Integer.toHexString(id) + "，载荷 " + frame.body.length + " 字节");
+        }
         if (id == 0x00030002 || id == 0x00030003 || id == 0x00040002) {
             callback.onAudioStopped(navigation, id == 0x00030003);
             return;
@@ -547,7 +554,8 @@ public final class CarLifeLink {
             id != 0x00030007 && id != 0x00040003 && id != 0x00040004) return;
         byte[] body = frame.body;
         if (body.length == 0) return;
-        if (encryptionOn && !navigation && body.length % 16 == 0) body = tryDecrypt(body, "MEDIA");
+        // vivo Jovi InCar also encrypts TTS; tryDecrypt keeps the plaintext when it is not encrypted.
+        if (encryptionOn && body.length % 16 == 0) body = tryDecrypt(body, navigation ? "TTS" : "MEDIA");
         try {
             if (id == 0x00030001 || id == 0x00040001) {
                 callback.onAudioFormat(navigation, Proto.Reader.intField(body, 1, 0),
