@@ -156,7 +156,9 @@ public final class MirrorSession {
             MediaFormat format=MediaFormat.createVideoFormat("video/avc",width,height);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
             format.setInteger(MediaFormat.KEY_BIT_RATE,profile.bitrate());format.setInteger(MediaFormat.KEY_FRAME_RATE,profile.fps());
-            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
+            // Measured on the RC401: P frames are pulled but never rendered, so this dash really
+            // needs an all-intra stream. Sharpness is recovered with a higher bitrate instead.
+            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, profile.rc401() ? 0 : 1);
             format.setInteger(MediaFormat.KEY_PRIORITY,0);
             format.setInteger(MediaFormat.KEY_LATENCY,1); // Encoder hint; actual support is device dependent.
             if(Build.VERSION.SDK_INT>=29)format.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);

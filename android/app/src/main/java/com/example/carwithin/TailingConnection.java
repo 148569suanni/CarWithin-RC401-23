@@ -25,6 +25,10 @@ final class TailingConnection implements AutoCloseable {
     private boolean videoPrefixSent;
     private int easyConnFramesSent;
     private volatile Socket reverseControl;
+    /** The 10922 control socket, used as the SWITCH_FRONT fallback when no 0x20000 P2C channel opens. */
+    private volatile Socket controlSocket;
+    /** Every 10922 socket this dash opened; RC401 opens two and only reads SWITCH_FRONT on one. */
+    private final List<Socket> controlChannels = new CopyOnWriteArrayList<>();
     private boolean switchFrontPending;
     private String pendingSerialResult;
     private boolean logged10040;
@@ -314,7 +318,24 @@ final class TailingConnection implements AutoCloseable {
     }
     private void easyConnControl(Socket socket) throws Exception {
         socket.setSoTimeout(0);
+        controlChannels.add(socket);
         boolean keepaliveStarted = false;
+        if (profile.rc401() && controlChannels.size() == 1) {
+            // The dash stops pulling exactly 120 frames (5 s at 24 fps) after the first heartbeat.
+            // Push our own 0x70000000 keepalive so the session does not look idle to it.
+            listener.log("EasyConn → 启动 10922 保活（每 2 秒 0x70000000）");
+            threads.execute(() -> cfmotoKeepalive(socket));
+            threads.execute(() -> {
+                try {
+                    while (!closed && !socket.isClosed()) {
+                        Thread.sleep(2000);
+                        if (!closed) sendSwitchFrontQuiet();
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
         while (!closed) {
             TailingProtocol.Message request=TailingProtocol.read(socket.getInputStream(),true);
             int command=request.command();
@@ -331,6 +352,7 @@ final class TailingConnection implements AutoCloseable {
                             listener.log("EasyConn 收到首条心跳 0x70000000");
                         }
                     } else {
+                        if (command == 0x10000) controlSocket = socket;
                         listener.log("EasyConn 10922 收到 0x" + Integer.toHexString(command));
                     }
                 }
@@ -399,7 +421,7 @@ final class TailingConnection implements AutoCloseable {
                     if (!profile.zontes150D()) continue;
                 }
                 case 0x10450 -> {
-                    if (!profile.hondaWake() && !profile.hondaTft() && !profile.easyConnBle() && !profile.cfmoto800Mtx() && !profile.zontes150D()) continue;
+                    if (!profile.hondaWake() && !profile.easyConnTft() && !profile.easyConnBle() && !profile.cfmoto800Mtx() && !profile.zontes150D()) continue;
                     listener.log("EasyConn 10922 收到时间同步 0x10450");
                     long now=System.currentTimeMillis();
                     TimeZone zone=TimeZone.getDefault();
@@ -508,9 +530,9 @@ final class TailingConnection implements AutoCloseable {
                     response=profile.zontes150D()
                         ? zontes150DCaptureReply(request.payload(),signedIdentity)
                         : easyConnCaptureReply(request.payload(),profile.cfmoto800Mtx());
-                    if (profile.hondaTft() || profile.transport()==StreamProfile.Transport.NS150LA_TCP || profile.easyConnBle()) {
+                    if (profile.easyConnTft() || profile.transport()==StreamProfile.Transport.NS150LA_TCP || profile.easyConnBle()) {
                         ByteBuffer.wrap(response).order(ByteOrder.LITTLE_ENDIAN).putInt(0,3);
-                        if ((!profile.hondaTft() && !profile.easyConnBle()) || response[8]==0) response=Arrays.copyOf(response,8);
+                        if ((!profile.easyConnTft() && !profile.easyConnBle()) || response[8]==0) response=Arrays.copyOf(response,8);
                     }
                     ByteBuffer size=ByteBuffer.wrap(response).order(ByteOrder.LITTLE_ENDIAN);
                     int replyEncoder=size.getInt(0);
@@ -543,18 +565,50 @@ final class TailingConnection implements AutoCloseable {
                 }
             }
             socket.getOutputStream().write(TailingProtocol.auxiliary(request.command()+1,request.token(),response));
-            if (request.command()==16 && (profile.hondaTft() || profile.easyConnBle())) {
-                Socket p2c;
-                synchronized (this) {
-                    p2c = reverseControl;
-                    if (p2c == null) switchFrontPending = true;
-                }
-                if (p2c != null) {
-                    sendControl(p2c,0x201d0,null);
-                    listener.log("EasyConn → 已发 0x201d0 SWITCH_FRONT");
-                }
+            if (request.command()==16 && (profile.easyConnTft() || profile.easyConnBle())) {
+                sendSwitchFront("媒体协商后");
             }
-            if (request.command()==112) mediaStarted.countDown();
+            if (request.command()==112) {
+                mediaStarted.countDown();
+                if (profile.easyConnTft() || profile.easyConnBle()) sendSwitchFront("推流启动后");
+            }
+        }
+    }
+
+    /**
+     * 0x201d0 SWITCH_FRONT tells the dash to show the mirrored picture. NS125LA takes it on the
+     * 0x20000 P2C channel; RC401 never opens that channel and instead keeps two 10922 sockets, so
+     * the command goes to every control channel we hold — an ignored copy is harmless.
+     */
+    private void sendSwitchFront(String where) {
+        List<Socket> targets = new ArrayList<>(controlChannels);
+        Socket p2c = reverseControl;
+        if (p2c != null && !targets.contains(p2c)) targets.add(p2c);
+        if (targets.isEmpty()) {
+            switchFrontPending = true;
+            return;
+        }
+        int sent = 0;
+        for (Socket s : targets) {
+            try {
+                sendControl(s, 0x201d0, null);
+                sent++;
+            } catch (IOException ignored) {
+            }
+        }
+        listener.log("EasyConn → 已发 0x201d0 SWITCH_FRONT（" + where + "，" + sent + "/" + targets.size() + " 条通道）");
+    }
+
+    /** Same as sendSwitchFront but silent; used by the 2 s re-assert loop. */
+    private void sendSwitchFrontQuiet() {
+        List<Socket> targets = new ArrayList<>(controlChannels);
+        Socket p2c = reverseControl;
+        if (p2c != null && !targets.contains(p2c)) targets.add(p2c);
+        for (Socket s : targets) {
+            try {
+                sendControl(s, 0x201d0, null);
+            } catch (IOException ignored) {
+            }
         }
     }
 

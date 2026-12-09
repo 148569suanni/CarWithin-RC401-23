@@ -8,7 +8,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public enum Scale { FIT, CROP, STRETCH }
     /** DIRECT sends the private RTP straight to UDP 5012 (five-inch / 4.3-inch). KCP wraps it in
      *  the ikcp conv=3 reliable layer the seven-inch meter requires on the same port. */
-    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP }
+    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP, RC401_TCP }
     public StreamProfile(int width,int height,int fps,int bitrate,int rotation,Scale scale) {
         this(width,height,fps,bitrate,rotation,scale,Codec.H264,80,Transport.DIRECT);
     }
@@ -53,12 +53,16 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     }
     boolean hondaWake(){return transport==Transport.NS150LA_TCP || transport==Transport.NS150GX_TCP;}
     boolean hondaTft(){return transport==Transport.NS125LA_TCP || transport==Transport.RT150E_TCP;}
+    /** TFT dashboards that share the NS125LA SWITCH_FRONT flow (Honda TFT + 赛科龙 RC401). */
+    boolean easyConnTft(){return hondaTft() || rc401();}
     boolean cfmoto800Mtx(){return transport==Transport.CFMOTO_800MTX_TCP;}
     boolean easyConnBle(){return transport==Transport.EASYCONN_BLE_TCP;}
     boolean zontes150D(){return transport==Transport.ZONTES_150D_TCP;}
-    boolean easyConn(){return transport==Transport.EASYCONN_TCP || hondaWake() || hondaTft() || easyConnBle() || cfmoto800Mtx() || zontes150D();}
+    boolean rc401(){return transport==Transport.RC401_TCP;}
+    boolean easyConn(){return transport==Transport.EASYCONN_TCP || hondaWake() || hondaTft() || easyConnBle() || cfmoto800Mtx() || zontes150D() || rc401();}
     String pxcPackage(String fallback) {
-        return (transport==Transport.RT150E_TCP || easyConnBle() || zontes150D()) ? "net.easyconn.carman.easyride" :
+        return rc401() ? "net.easyconn.carman.neutral" :
+            (transport==Transport.RT150E_TCP || easyConnBle() || zontes150D()) ? "net.easyconn.carman.easyride" :
             hondaWake() || hondaTft() ? "com.sundirohonda.app" : fallback;
     }
     public static StreamProfile kove625x(){return yunmo(640,480);}

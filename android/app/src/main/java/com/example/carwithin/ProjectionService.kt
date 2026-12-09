@@ -485,6 +485,63 @@ class ProjectionService : Service() {
         mutableState.update { it.copy(connected = false, connection = "仪表未连接") }
     }
 
+    private var hotspotDiscovery: java.util.concurrent.ExecutorService? = null
+
+    /**
+     * Phone-hotspot receiver: the dash joins our hotspot, so the local address belongs to the AP
+     * interface and the instrument has to be discovered on it before the normal PXC session runs.
+     */
+    internal fun connectHotspotReceiver() {
+        val model = state.value.model
+        if (!model.hotspotReceiver || route != null || state.value.connecting) return
+        hotspotDiscovery?.shutdownNow()
+        mutableState.update { it.copy(connecting = true, connection = "正在查找热点上的仪表…") }
+        val executor = Executors.newSingleThreadExecutor()
+        hotspotDiscovery = executor
+        executor.execute {
+            val log = HotspotReceiver.Log { message -> record(message) }
+            try {
+                val aps = HotspotReceiver.candidates(null)
+                if (aps.isEmpty()) {
+                    mutableState.update { it.copy(connecting = false, connection = "未找到本机热点地址：请先开启手机个人热点") }
+                    record("热点接收：没有找到私有网段的本地地址")
+                    return@execute
+                }
+                record("热点接收：候选接口 " + aps.joinToString { it.label() })
+                var found: Inet4Address? = null
+                var chosenAp: HotspotReceiver.Ap? = null
+                for (ap in aps) {
+                    record("热点接收：扫描 " + ap.prefix() + "0/24 的 TCP 10930…")
+                    val hit = HotspotReceiver.scan(ap, 10930, 350, log)
+                    if (hit != null) { found = hit; chosenAp = ap; break }
+                }
+                if (found == null) {
+                    val ap = aps.first()
+                    record("热点接收：10930 扫描无应答，改为监听入向连接")
+                    val hit = HotspotReceiver.listenProbe(ap, 10930, 25, log)
+                    if (hit != null) { found = hit; chosenAp = ap }
+                }
+                val remote = found
+                val chosen = chosenAp
+                if (remote == null || chosen == null) {
+                    mutableState.update { it.copy(connecting = false, connection = "热点已开但没找到仪表：请让仪表停在投屏页后再点一次") }
+                    record("热点接收：仪表未应答（10930 扫描与监听都没有结果）")
+                    return@execute
+                }
+                apRoute = true
+                route = P2pController.Route(null, chosen.iface.name, chosen.address, remote, null)
+                mutableState.update {
+                    it.copy(connected = true, connecting = false, connection = "已连接仪表热点 · " + remote.hostAddress)
+                }
+                record("热点接收：仪表 " + remote.hostAddress + "，本机 " + chosen.address.hostAddress + "（" + chosen.iface.name + "）")
+                if (autoOutput) startOutput(false)
+            } catch (e: Exception) {
+                record("热点接收失败：" + e.message)
+                mutableState.update { it.copy(connecting = false, connection = "热点接收失败：" + (e.message ?: "")) }
+            }
+        }
+    }
+
     internal fun connectInstrumentAp() {
         val model = state.value.model
         if (!model.supportsAp || route != null || state.value.connecting) return
@@ -744,7 +801,7 @@ class ProjectionService : Service() {
 
     internal fun startOutput(testPattern: Boolean) {
         val target = route ?: return
-        if (apRoute) {
+        if (apRoute && target.network() != null) {
             val link = getSystemService(ConnectivityManager::class.java).getLinkProperties(target.network())
             if (link == null || state.value.model.usesThinkerRide && link.linkAddresses.none { it.address == target.local() }) {
                 disconnect()
@@ -996,7 +1053,40 @@ class ProjectionService : Service() {
         }
     }
 
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
+    /** Background projection stalls on MIUI/HyperOS within seconds unless the CPU and Wi-Fi stay awake. */
+    private fun holdLocks() {
+        if (wakeLock == null) {
+            runCatching {
+                val power = getSystemService(android.os.PowerManager::class.java)
+                wakeLock = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "CarWithin:projection").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }.onFailure { record("唤醒锁申请失败：" + it.message) }
+        }
+        if (wifiLock == null) {
+            runCatching {
+                val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+                wifiLock = wifi.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "CarWithin:projection").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }.onFailure { record("Wi-Fi 锁申请失败：" + it.message) }
+        }
+    }
+
+    private fun releaseLocks() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        wifiLock?.let { if (it.isHeld) it.release() }
+        wifiLock = null
+    }
+
     private fun keepRunning() {
+        holdLocks()
         if (foreground) return
         startService(Intent(this, ProjectionService::class.java))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -1015,6 +1105,7 @@ class ProjectionService : Service() {
 
     private fun releaseForegroundIfIdle() {
         if (source == null && output == null && foreground) {
+            releaseLocks()
             foreground = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
