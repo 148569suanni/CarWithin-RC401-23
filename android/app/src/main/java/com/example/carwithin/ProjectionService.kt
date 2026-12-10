@@ -29,6 +29,7 @@ internal val carLifeFrameRates = listOf(20, 30, 60)
 private const val DEFAULT_CARLIFE_FPS = 60
 
 internal enum class CarLifeResolutionMode(val title: String, val note: String) {
+    INSTRUMENT_NATIVE("仪表原生", "1:1 零缩放·最省性能·最流畅"),
     INSTRUMENT_PROPORTIONAL("车机等比高清", "默认·按当前仪表比例放大"),
     PHONE_PROPORTIONAL("手机等比横屏", "按手机屏幕比例自动适配"),
     HD_1080("1920×1080", "16:9 1080p"),
@@ -66,6 +67,11 @@ internal fun resolveCarLifeCanvas(
     phoneWidth: Int,
     phoneHeight: Int,
 ): Pair<Int, Int> = when (mode) {
+    CarLifeResolutionMode.INSTRUMENT_NATIVE -> {
+        val profile = model.profile
+        if (profile != null) profile.width() to profile.height()
+        else phoneWidth to phoneHeight
+    }
     CarLifeResolutionMode.PHONE_PROPORTIONAL ->
         proportionalCanvasSize(phoneWidth, phoneHeight, forceLandscape = true)
     CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL -> {
@@ -523,7 +529,7 @@ class ProjectionService : Service() {
                 }
                 val remote = found
                 val chosen = chosenAp
-                if (remote == null || chosen == null) {
+                if (remote == null || chosen == null || remote == chosen.address) {
                     mutableState.update { it.copy(connecting = false, connection = "热点已开但没找到仪表：请让仪表停在投屏页后再点一次") }
                     record("热点接收：仪表未应答（10930 扫描与监听都没有结果）")
                     return@execute

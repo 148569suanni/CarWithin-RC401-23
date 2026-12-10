@@ -104,10 +104,14 @@ final class HotspotReceiver {
      */
     static Inet4Address scan(Ap ap, int port, int timeoutMs, Log log) {
         String prefix = ap.prefix();
+        final String self = ap.address.getHostAddress();
         ExecutorService pool = Executors.newFixedThreadPool(32);
         List<Callable<Inet4Address>> tasks = new ArrayList<>();
         for (int i = 1; i <= 254; i++) {
             final String host = prefix + i;
+            // Never probe our own address: an earlier listenProbe socket or a stale session on
+            // 10930 would answer and look exactly like an instrument.
+            if (host.equals(self)) continue;
             tasks.add(() -> {
                 try (Socket s = new Socket()) {
                     s.connect(new InetSocketAddress(host, port), timeoutMs);
