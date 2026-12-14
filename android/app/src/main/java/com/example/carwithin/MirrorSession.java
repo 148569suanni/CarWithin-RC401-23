@@ -54,7 +54,16 @@ public final class MirrorSession {
     private final FrameSource source;
     private final ThinkerRideBle thinkerRideBle;
     private volatile boolean stopped;
-    private volatile Thread jpegSender;
+    /**
+     * RC401 的关键帧间隔。0 = 全 I 帧（车机只渲染关键帧时用）；1 = 每秒一个关键帧。
+     * 全 I 帧每帧都要解码，车机 SoC 跟不上时会积压出好几秒延迟，这时切成 1 试试。
+     */
+    private static volatile int rc401KeyFrameInterval = 1; // 默认每秒一个关键帧：实测 12-09 用 P 帧跑到 21fps 且画面正常
+
+    public static void setRc401KeyFrameInterval(int seconds) {
+        rc401KeyFrameInterval = Math.max(0, seconds);
+    }
+        private volatile Thread jpegSender;
     private volatile DatagramSocket video,control;
     private volatile TailingConnection tailing;
     private volatile YunmoConnection yunmo;
@@ -158,7 +167,7 @@ public final class MirrorSession {
             format.setInteger(MediaFormat.KEY_BIT_RATE,profile.bitrate());format.setInteger(MediaFormat.KEY_FRAME_RATE,profile.fps());
             // Measured on the RC401: P frames are pulled but never rendered, so this dash really
             // needs an all-intra stream. Sharpness is recovered with a higher bitrate instead.
-            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, profile.rc401() ? 0 : 1);
+            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, profile.rc401() ? rc401KeyFrameInterval : 1);
             format.setInteger(MediaFormat.KEY_PRIORITY,0);
             format.setInteger(MediaFormat.KEY_LATENCY,1); // Encoder hint; actual support is device dependent.
             if(Build.VERSION.SDK_INT>=29)format.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
@@ -232,7 +241,8 @@ public final class MirrorSession {
                 if(thinker!=null) thinker.checkHealth();
                 if(sq!=null) sq.checkHealth();
                 if((kcpRef==null || kcpRef.waitSnd()<256) && inFlight.size()<2 && FramePacing.shouldSubmit(now,nextFrame,lastSubmittedAt,source.hasFreshFrame(),profile.fps())) {
-                    if(now>=nextSync) {Bundle b=new Bundle();b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);codec.setParameters(b);nextSync=now+500;}
+                    // RC401 走每秒一个关键帧就够了；这里原来每 0.5 秒强制要一个关键帧，// 等于把 P 帧全变回大帧，白忙一场。其它仪表保持原节奏。
+                if(now>=nextSync) {if(!profile.rc401()){Bundle b=new Bundle();b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);codec.setParameters(b);nextSync=now+500;}else nextSync=now+1000;}
                     long drawStartedNs=SystemClock.elapsedRealtimeNanos();
                     int input=source.draw(canvas,paint,submitted)?(gpu!=null?0:codec.dequeueInputBuffer(0)):-1;
                     if(input>=0) {

@@ -31,7 +31,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     HONDA_NS150GX("本田 NS150GX（25 款，实验）", StreamProfile.easyConn(1600,700,30,4000000,StreamProfile.Transport.NS150GX_TCP)),
     HONDA_NS125LA("本田 NS125LA 5 寸 TFT（实验）", StreamProfile.easyConn(800,480,24,4194304,StreamProfile.Transport.NS125LA_TCP)),
     ZONGSHEN_RT150E("赛科龙 RT150E 5 寸（实验）", StreamProfile.easyConn(480,720,24,4194304,StreamProfile.Transport.RT150E_TCP)),
-    ZONGSHEN_RC401("赛科龙 RC401 6.75 寸（热点接收·实验）", StreamProfile.easyConn(800,480,24,6000000,StreamProfile.Transport.RC401_TCP)),
+    ZONGSHEN_RC401("赛科龙 RC401 6.75 寸（热点接收·实验）", StreamProfile.easyConn(784,512,20,4000000,StreamProfile.Transport.RC401_TCP)),
     CFMOTO_5("春风 5 寸（实验）", StreamProfile.easyConn(800, 386, 25, 2500000)),
     CFMOTO_62("春风 6.2 寸（实验）", StreamProfile.easyConn(1024, 516, 30, 4500000)),
     CFMOTO_700MT("春风 700MT-ADV（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
@@ -219,18 +219,19 @@ internal class InstrumentOutput(
     profile: StreamProfile,
     preview: VideoPreview?,
     displayArea: OutputDisplayArea,
+    frameSource: MirrorSession.FrameSource? = null,
     thinkerRideBle: ThinkerRideBle? = null,
     onStatus: (String) -> Unit,
     onLog: (String) -> Unit,
     onFinished: (String?) -> Unit,
     onTransportLost: (String) -> Unit,
 ) {
-    private val session = MirrorSession(context, route, null, false, profile, preview?.source(profile, displayArea), object : MirrorSession.Listener {
+    private val session = MirrorSession(context, route, null, false, profile, frameSource ?: preview?.source(profile, displayArea), object : MirrorSession.Listener {
         override fun log(message: String) {
-            if (!message.startsWith("FPS：") && !message.startsWith("手机耗时") &&
+            // 2026-12-14：来源/编码 FPS 和 KCP 排队放进诊断页——卡顿时能看出是编码慢还是发送队列堵。
+            if (!message.startsWith("手机耗时") &&
                 !message.startsWith("新来源帧") && !message.startsWith("封包/发送") &&
-                !message.startsWith("节奏：") && !message.startsWith("RTCP #") &&
-                !message.startsWith("KCP待确认")) onLog(message)
+                !message.startsWith("节奏：") && !message.startsWith("RTCP #")) onLog(message)
         }
         override fun stats(message: String) = onStatus(message)
         override fun finished() = onFinished(null)

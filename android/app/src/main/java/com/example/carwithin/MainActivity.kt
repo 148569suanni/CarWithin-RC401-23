@@ -10,6 +10,9 @@ import android.util.Rational
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -41,6 +44,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -881,6 +885,30 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+        private val screenCapture = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            val ok = projection?.startScreenMirror(result.resultCode, data) ?: false
+            if (!ok) Toast.makeText(this, "屏幕镜像授权失败", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, "没有拿到录屏授权", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun requestScreenMirror() {
+        val mgr = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+        runCatching { screenCapture.launch(mgr.createScreenCaptureIntent()) }
+            .onFailure { Toast.makeText(this, "打不开录屏授权：${it.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun copyToClipboard(text: String) {
+        if (text.isBlank()) return
+        runCatching {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("CarWithin", text))
+        }
+    }
+
     private fun openFloatingWindow(state: ProjectionState) {
         val ratio = (state.width.toFloat() / state.height.coerceAtLeast(1)).coerceIn(0.5f, 2.3f)
         enterPictureInPictureMode(PictureInPictureParams.Builder()
@@ -947,6 +975,72 @@ class MainActivity : ComponentActivity() {
                         else Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.carLifeRunning) "停止 CarLife" else "启动本机 CarLife", textAlign = TextAlign.Center)
+                }
+                // 2026-12-14：高德 Intent 导航。绕开 CarLife 的内置软键盘（它被 CarWith 混连劫持，
+                // 打字进不去、一碰就关）。这里直接发 androidamap:// 让高德开始导航。
+                var destInput by remember { mutableStateOf(false) }
+                var destText by remember { mutableStateOf("") }
+                Button(
+                    onClick = { destInput = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(15.dp),
+                ) {
+                    Icon(Icons.Outlined.Search, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("导航到目的地（免打字进投屏）")
+                }
+                if (destInput) {
+                    AlertDialog(
+                        onDismissRequest = { destInput = false },
+                        title = { Text("导航到目的地") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("高德会直接开始导航，不用在投屏画面里打字。")
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = destText,
+                                    onValueChange = { destText = it.take(40) },
+                                    singleLine = true,
+                                    label = { Text("目的地，例如：万达广场") },
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val q = destText.trim()
+                                destInput = false
+                                if (q.isNotEmpty()) {
+                                    val uri = Uri.parse(
+                                        "androidamap://keywordNavi?sourceApplication=CarWithin&keyword=" +
+                                            Uri.encode(q) + "&style=2"
+                                    )
+                                    runCatching {
+                                        startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }.onFailure {
+                                        Toast.makeText(this@MainActivity, "高德没接住：" + it.message, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }) { Text("开始导航") }
+                        },
+                        dismissButton = { TextButton(onClick = { destInput = false }) { Text("取消") } },
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("自绘仪表画面（实验）")
+                        Text("不用 CarLife，直接把 CarWithin 自己画的画面推到仪表",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    Switch(checked = state.dashScreen, onCheckedChange = { service.setDashScreen(it) })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("镜像手机屏幕（实验）")
+                        Text("授权弹窗里选「单个应用」→ 选要投的 App（如高德），之后可以退出它去用别的 App，仪表照样显示它",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    Switch(checked = state.mirrorScreen, onCheckedChange = { on ->
+                        if (on) requestScreenMirror() else service?.stopScreenMirror()
+                    })
                 }
                 if (fullAmapEnabled && state.carLifeRunning) {
                     // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
@@ -1521,6 +1615,10 @@ private class PreviewView(
     private var lastX = 0f
     private var lastY = 0f
     private var dockDown: Pair<Float, Float>? = null
+    /** 本次手势的起点与"是否真的移动过"，用来把轻点里的手指抖动压掉。 */
+    private var downX = 0f
+    private var downY = 0f
+    private var moved = false
     private var gesture = 0
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val ui = Handler(Looper.getMainLooper())
@@ -1554,6 +1652,9 @@ private class PreviewView(
                     parent.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
+                downX = event.x
+                downY = event.y
+                moved = false
                 dragging = send(event, MotionEvent.ACTION_DOWN)
                 if (dragging) parent.requestDisallowInterceptTouchEvent(true)
                 return dragging
@@ -1566,7 +1667,14 @@ private class PreviewView(
                     dockDown = null
                     dragging = service.touch(MotionEvent.ACTION_DOWN, down.first / width, down.second / height)
                 }
-                if (dragging && event.actionMasked == MotionEvent.ACTION_MOVE) send(event, MotionEvent.ACTION_MOVE)
+                // 轻点时手指会抖出几个 MOVE；车机侧把这些 MOVE 当成拖拽，点击就被吞掉，
+                // 表现就是"有时候点得动、有时候点不动"。这里只把真正超过 slop 的位移发出去。
+                if (dragging && event.actionMasked == MotionEvent.ACTION_MOVE) {
+                    if (!moved && (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop)) {
+                        moved = true
+                    }
+                    if (moved) send(event, MotionEvent.ACTION_MOVE)
+                }
             }
             MotionEvent.ACTION_UP -> {
                 val down = dockDown
@@ -1578,6 +1686,38 @@ private class PreviewView(
                     return true
                 }
                 if (!dragging) return false
+                if (!moved && width > 0 && height > 0) {
+                    // CarLife 顶栏那三个图标不是触控目标，是按车机硬按键设计的：
+                    // 落在它们身上的点击翻译成 BACK / SETTING / HOME 发过去。
+                    val nx = event.x / width
+                    val ny = event.y / height
+                    if (ny in 0.78f..0.90f) {
+                        val key = when {
+                            nx in 0.12f..0.20f -> 0x0E // 返回 BACK
+                            nx in 0.20f..0.26f -> 0x08 // 设置 SETTING
+                            nx in 0.26f..0.34f -> 0x01 // 主页 HOME
+                            else -> 0
+                        }
+                        if (key != 0) {
+                            service.carKey(key)
+                            dragging = false
+                            parent.requestDisallowInterceptTouchEvent(false)
+                            performClick()
+                            return true
+                        }
+                    }
+                    service.record("点击 x=" + (event.x / width * 1000).toInt() / 10f + "% y=" +
+                        (event.y / height * 1000).toInt() / 10f + "%（DOWN/定位MOVE/延迟UP）")
+                    // 车机侧有些按钮要"按住一下"才算点击：先补一个同点 MOVE，再隔 40ms 抬起。
+                    val tx = lastX
+                    val ty = lastY
+                    service.touch(MotionEvent.ACTION_MOVE, tx, ty)
+                    ui.postDelayed({ service.touch(MotionEvent.ACTION_UP, tx, ty) }, 40)
+                    dragging = false
+                    parent.requestDisallowInterceptTouchEvent(false)
+                    performClick()
+                    return true
+                }
                 send(event, MotionEvent.ACTION_UP)
                 dragging = false
                 parent.requestDisallowInterceptTouchEvent(false)
@@ -1643,5 +1783,16 @@ private class PreviewView(
             parent?.requestDisallowInterceptTouchEvent(false)
             dragging = false
         }
+    }
+}
+
+
+@Composable
+private fun NavChip(text: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.background(UiColor(0xCC000000), RoundedCornerShape(50)),
+    ) {
+        Text(text, color = UiColor.White)
     }
 }

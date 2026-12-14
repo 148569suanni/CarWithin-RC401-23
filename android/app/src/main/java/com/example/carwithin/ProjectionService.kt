@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executors
 
 internal val carLifeFrameRates = listOf(20, 30, 60)
-private const val DEFAULT_CARLIFE_FPS = 60
+private const val DEFAULT_CARLIFE_FPS = 30
 
 internal enum class CarLifeResolutionMode(val title: String, val note: String) {
     INSTRUMENT_NATIVE("仪表原生", "1:1 零缩放·最省性能·最流畅"),
@@ -38,7 +38,7 @@ internal enum class CarLifeResolutionMode(val title: String, val note: String) {
     SD_480("848×480", "原版小屏大字"),
 }
 
-private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL
+private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_NATIVE
 
 internal fun proportionalCanvasSize(
     sourceWidth: Int,
@@ -66,7 +66,13 @@ internal fun resolveCarLifeCanvas(
     model: InstrumentModel,
     phoneWidth: Int,
     phoneHeight: Int,
-): Pair<Int, Int> = when (mode) {
+): Pair<Int, Int> {
+    // RC401 固定用仪表原生尺寸：这个仪表在媒体协商里只认 784×512，
+    // 而我们自己的画布必须和它一致，否则每帧都要缩放，白吃 CPU。
+    model.profile?.let { profile ->
+        if (model == InstrumentModel.ZONGSHEN_RC401) return profile.width() to profile.height()
+    }
+    return when (mode) {
     CarLifeResolutionMode.INSTRUMENT_NATIVE -> {
         val profile = model.profile
         if (profile != null) profile.width() to profile.height()
@@ -83,6 +89,7 @@ internal fun resolveCarLifeCanvas(
     CarLifeResolutionMode.HD_900 -> 1600 to 900
     CarLifeResolutionMode.HD_720 -> 1280 to 720
     CarLifeResolutionMode.SD_480 -> InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
+    }
 }
 
 internal fun browserCanvasSize(width: Int, height: Int): Pair<Int, Int>? {
@@ -109,6 +116,16 @@ internal data class ProjectionState(
     val height: Int = InstrumentOutput.HEIGHT,
     val outputRunning: Boolean = false,
     val testPattern: Boolean = false,
+    /** 自绘画面：不经 CarLife，直接把 DashScreenSource 画出来的画面推给仪表。 */
+    val dashScreen: Boolean = false,
+    /** 屏幕镜像：把手机整屏（MediaProjection）按比例缩放后推给仪表。 */
+    val mirrorScreen: Boolean = false,
+    /** 实验：触摸改用 0x68001 MSG_TOUCH_ACTION。 */
+    val touchAlt: Boolean = false,
+    /** 实验：0x68001 的字段顺序，true = {x,y,action}。 */
+    val touchAltActionLast: Boolean = false,
+    /** 降延迟：RC401 关键帧间隔从「全 I 帧」改成每秒一个（默认开）。 */
+    val lowLatency: Boolean = true,
     val fps: Int = DEFAULT_CARLIFE_FPS,
     val resolutionMode: CarLifeResolutionMode = DEFAULT_CARLIFE_RESOLUTION_MODE,
     val resolvedCanvasWidth: Int = InstrumentOutput.WIDTH,
@@ -669,6 +686,14 @@ class ProjectionService : Service() {
         canReconnect: Boolean = false,
         host: LocalCarLifeHost? = null,
     ): Boolean {
+        if (state.value.dashScreen) {
+            // 自绘模式不需要 CarLife：直接按当前已连接的仪表起一条自绘推流。
+            record("自绘模式：跳过 CarLife")
+            keepRunning()
+            autoOutput = state.value.model.isInstrument
+            if (route != null) startOutput(false) else record("自绘模式：等仪表连接")
+            return true
+        }
         if (source != null) return false
         if (state.value.testPattern) stopOutput()
         keepRunning()
@@ -805,6 +830,93 @@ class ProjectionService : Service() {
         releaseForegroundIfIdle()
     }
 
+    private var mediaProjection: android.media.projection.MediaProjection? = null
+    /** Android 14+ 一个 MediaProjection 只能 createVirtualDisplay 一次；用完置 true，下次要用户重新授权。 */
+    private var mirrorDisplayUsed = false
+    private var stoppingProjection = false
+
+    /** 拿到录屏授权后开始镜像手机屏幕。 */
+    /** 全 I 帧会让车机每帧都解码，积压时延迟很大；这里可以切成每秒一个关键帧。 */
+    internal fun setLowLatency(on: Boolean) {
+        if (state.value.lowLatency == on) return
+        mutableState.update { it.copy(lowLatency = on) }
+        MirrorSession.setRc401KeyFrameInterval(if (on) 1 else 0)
+        record("关键帧间隔：" + (if (on) "1 秒" else "全 I 帧"))
+        // 编码器参数在会话建立时生效，已在推送就重启一次。
+        if (output != null) {
+            stopOutput("切换关键帧间隔")
+            if (route != null) startOutput(false)
+        }
+    }
+
+    /** 切换触摸协议实现，供仪表侧联调。 */
+    internal fun setTouchProtocol(alt: Boolean, actionLast: Boolean) {
+        mutableState.update { it.copy(touchAlt = alt, touchAltActionLast = actionLast) }
+        source?.link?.setAltTouch(alt, actionLast)
+        record(
+            if (alt) "触摸协议：标准 0x68001 " + (if (actionLast) "{x,y,action}" else "{action,x,y}")
+            else "触摸协议：旧版 0x68002/3/4"
+        )
+    }
+
+    internal fun startScreenMirror(resultCode: Int, data: android.content.Intent): Boolean {
+        // 新授权：旧的投影实例先收掉；这次授权允许再创建一次 VirtualDisplay。
+        runCatching { mediaProjection?.stop() }
+        mediaProjection = null
+        mirrorDisplayUsed = false
+        // Android 14+ 要求调用 getMediaProjection 之前，本服务必须已经以 mediaProjection 类型进入前台，
+        // 否则会抛 SecurityException（表现得就像"授权失败"）。所以先置位 + 起前台，再取 projection。
+        mutableState.update { it.copy(mirrorScreen = true, dashScreen = false) }
+        keepRunning()
+        val mgr = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+        val projection = runCatching { mgr.getMediaProjection(resultCode, data) }
+            .onFailure { record("屏幕镜像：getMediaProjection 异常 " + it.javaClass.simpleName + " " + (it.message ?: "")) }
+            .getOrNull()
+        if (projection == null) {
+            mutableState.update { it.copy(mirrorScreen = false) }
+            record("屏幕镜像：授权失败")
+            return false
+        }
+        projection.registerCallback(object : android.media.projection.MediaProjection.Callback() {
+            override fun onStop() {
+                if (stoppingProjection) return
+                record("屏幕镜像：系统已停止录屏")
+                stopScreenMirror()
+            }
+        }, android.os.Handler(main.looper))
+        mediaProjection = projection
+        record("屏幕镜像：已授权，准备推送")
+        stopOutput("切换到屏幕镜像")
+        stopCarLife()
+        keepRunning()
+        if (route != null) startOutput(false) else record("屏幕镜像：等仪表连接")
+        return true
+    }
+
+    internal fun stopScreenMirror() {
+        stoppingProjection = true
+        runCatching { mediaProjection?.stop() }
+        mediaProjection = null
+        mirrorDisplayUsed = true
+        stoppingProjection = false
+        mutableState.update { it.copy(mirrorScreen = false) }
+        stopOutput("退出屏幕镜像")
+        releaseForegroundIfIdle()
+    }
+
+    /** 切换「自绘画面」：开的时候不用起 CarLife，直接把 DashScreenSource 推给仪表。 */
+    internal fun setDashScreen(on: Boolean) {
+        if (state.value.dashScreen == on) return
+        mutableState.update { it.copy(dashScreen = on) }
+        record("自绘画面：" + (if (on) "开" else "关"))
+        // 已经在推流时切换，要停掉旧会话再按新模式重来，否则仪表上还是旧画面。
+        stopOutput(if (on) "切换到自绘画面" else "退出自绘画面")
+        if (on) {
+            stopCarLife()
+            if (route != null) startOutput(false)
+        }
+    }
+
     internal fun startOutput(testPattern: Boolean) {
         val target = route ?: return
         if (apRoute && target.network() != null) {
@@ -815,7 +927,15 @@ class ProjectionService : Service() {
             }
         }
         if (needsVehicleNavigation && (!vehicleNavigationReady || target.target() != pairedVehicleTarget())) return
-        if ((!testPattern && source == null) || output != null) return
+        val dash = state.value.dashScreen
+        val mirror = state.value.mirrorScreen && mediaProjection != null
+        if (mirror && mirrorDisplayUsed) {
+            // 这次录屏授权已经用掉 createVirtualDisplay 的机会，再建会抛 SecurityException 直接闪退。
+            stopScreenMirror()
+            record("屏幕镜像：这次授权已用完，请重新点『镜像手机屏幕』授权")
+            return
+        }
+        if ((!testPattern && !dash && !mirror && source == null) || output != null) return
         val settings = state.value
         val model = settings.model
         val preset = model.profile ?: return
@@ -834,14 +954,21 @@ class ProjectionService : Service() {
             ThinkerRideBle(applicationContext, device.address, model.byteCatBLE)
         } else null
         keepRunning()
+        if (dash) record("自绘推流启动：" + state.value.model.title + " " + settings.width + "×" + settings.height)
         lateinit var session: InstrumentOutput
         val profile = if (model == InstrumentModel.NINEBOT_FIVE) {
             StreamProfile(preset.width(), preset.height(), settings.fps.coerceAtMost(30),
                 preset.bitrate(), 0, StreamProfile.Scale.FIT)
         } else preset
         var failed: String? = null
+        val frameSource = when {
+            dash -> DashScreenSource()
+            mirror -> ScreenMirrorSource(this, mediaProjection!!).also { mirrorDisplayUsed = true }
+            else -> null
+        }
         session = InstrumentOutput(
-            this, target, profile, if (testPattern) null else preview, displayArea(model),
+            this, target, profile, if (testPattern || dash || mirror) null else preview, displayArea(model),
+            frameSource = frameSource,
             thinkerRideBle = thinkerRideBle,
             onStatus = { status ->
                 main.post {
@@ -1026,10 +1153,20 @@ class ProjectionService : Service() {
 
     internal fun touch(action: Int, x: Float, y: Float): Boolean {
         val session = source ?: return false
+        val touchSettings = state.value
+        session.link.setAltTouch(touchSettings.touchAlt, touchSettings.touchAltActionLast)
         val width = session.link.canvasWidth
         val height = session.link.canvasHeight
         if (!session.hasPicture || width <= 0 || height <= 0) return false
         return session.link.touch(action, (x * width).toInt(), (y * height).toInt())
+    }
+
+    /** 发车机硬按键给 CarLife（用来驱动它顶栏的返回/设置/主页）。 */
+    internal fun carKey(keycode: Int): Boolean {
+        val session = source ?: return false
+        val ok = session.link.key(keycode)
+        record("按键：0x" + Integer.toHexString(keycode).uppercase() + (if (ok) "" else "（通道未就绪）"))
+        return ok
     }
 
     internal fun setFullAmapPending(pending: Boolean) {
@@ -1105,7 +1242,23 @@ class ProjectionService : Service() {
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "停止", stop).build())
             .build()
-        startForeground(1, notification)
+        val mirrorOn = state.value.mirrorScreen
+        // 类型不合法（例如漏了 FOREGROUND_SERVICE_MEDIA_PROJECTION 权限）会抛 SecurityException，
+        // 直接把 App 打死；这里兜一层，退化成普通前台服务，至少不闪退。
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                var types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                if (mirrorOn) types = types or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                startForeground(1, notification, types)
+            } else if (Build.VERSION.SDK_INT >= 29 && mirrorOn) {
+                startForeground(1, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(1, notification)
+            }
+        }.onFailure {
+            record("前台服务类型启动失败：" + it.javaClass.simpleName + " " + (it.message ?: ""))
+            runCatching { startForeground(1, notification) }
+        }
         foreground = true
     }
 

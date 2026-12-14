@@ -106,6 +106,8 @@ public final class CarLifeLink {
 
     // 数据面
     static final int MSG_VIDEO_FRAME = 131073;         // 0x20001
+    static final int MSG_TOUCH_ACTION = 425985; // 0x00068001，规范里的统一触摸消息 {action,x,y}
+    static final int MSG_TOUCH_CAR_HARD_KEY = 425992; // 0x00068008，车机硬按键 {keycode}
     static final int MSG_TOUCH_DOWN = 425986;
     static final int MSG_TOUCH_UP = 425987;
     static final int MSG_TOUCH_MOVE = 425988;
@@ -153,6 +155,15 @@ public final class CarLifeLink {
     private volatile boolean mdEncryptReady;
     private volatile boolean videoInitSent;
     private volatile boolean videoStarted;
+    /** 实验：改用 0x68001 MSG_TOUCH_ACTION 发送触摸。 */
+    private volatile boolean altTouch = false;
+    /** 实验：0x68001 的字段顺序。true = {x, y, action}，false = {action, x, y}。 */
+    private volatile boolean altTouchActionLast = false;
+
+    public void setAltTouch(boolean enabled, boolean actionLast) {
+        altTouch = enabled;
+        altTouchActionLast = actionLast;
+    }
     private String mdBrand = "";
     private String mdModel = "";
     private String mdSdk = "";
@@ -834,11 +845,28 @@ public final class CarLifeLink {
         int chh = Math.max(1, canvasHeight);
         int px = Math.max(0, Math.min(cw - 1, x));
         int py = Math.max(0, Math.min(chh - 1, y));
+        int actionValue = (action == android.view.MotionEvent.ACTION_DOWN) ? 0
+                : (action == android.view.MotionEvent.ACTION_UP) ? 1 : 2;
         synchronized (touchQueue) {
             if (messageId == MSG_TOUCH_MOVE && touchQueue.size() > 8) {
                 return true; // 手势跟手优先：积压时丢弃过时的 MOVE
             }
-            touchQueue.add(new int[]{messageId, px, py});
+            if (altTouch) {
+                touchQueue.add(new int[]{MSG_TOUCH_ACTION, px, py, actionValue});
+            } else {
+                touchQueue.add(new int[]{messageId, px, py});
+            }
+            ensureTouchThread();
+            touchQueue.notifyAll();
+        }
+        return true;
+    }
+
+    /** 发车机硬按键（BACK/HOME/SETTING 等），CarLife 的顶栏按钮认这个而不是触摸。 */
+    public boolean key(int keycode) {
+        if (closed || !videoStarted) return false;
+        synchronized (touchQueue) {
+            touchQueue.add(new int[]{MSG_TOUCH_CAR_HARD_KEY, keycode});
             ensureTouchThread();
             touchQueue.notifyAll();
         }
@@ -864,7 +892,18 @@ public final class CarLifeLink {
                     cmd = touchQueue.poll();
                 }
                 try {
-                    byte[] body = new Proto.Writer().int32(1, cmd[1]).int32(2, cmd[2]).toByteArray();
+                    byte[] body;
+                    if (cmd.length == 2 && cmd[0] == MSG_TOUCH_CAR_HARD_KEY) {
+                        body = new Proto.Writer().int32(1, cmd[1]).toByteArray();
+                    } else if (cmd.length > 3 && cmd[0] == MSG_TOUCH_ACTION) {
+                        // 2026-12-14 逆向 CarLife 8.8.5 确认：CarlifeTouchAction 的字段号固定是
+                        // action=1 / x=2 / y=3（pointerx=4 / pointery=5）。旧的「{x, y, action}」
+                        // 变体是错的——CarLife 会把 x 像素当成 action 读，事件被整条丢弃、点不动。
+                        // 现在两套开关发一样的内容；altTouchActionLast 保留只为兼容旧设置。
+                        body = new Proto.Writer().int32(1, cmd[3]).int32(2, cmd[1]).int32(3, cmd[2]).toByteArray();
+                    } else {
+                        body = new Proto.Writer().int32(1, cmd[1]).int32(2, cmd[2]).toByteArray();
+                    }
                     byte[] wire = encryptionOn ? aesOrThrow(Cipher.ENCRYPT_MODE, body) : body;
                     writeFrame(Channel.TOUCH, cmd[0], wire);
                 } catch (Exception e) {
